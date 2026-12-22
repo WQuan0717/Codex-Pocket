@@ -1,0 +1,51 @@
+import {env,opts,cwd,home,server,sleep,events,calls,finish,input,waitFor,cleanup} from './fixture.mjs';
+import {client} from '../../windows/codex.mjs';
+import {handovers} from '../../windows/handover.mjs';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const original=process.cwd();process.env=env;process.chdir(cwd);
+const start=()=>server({home,env,cwd,notify:m=>events.push(m)});
+let pc,reader,seats;
+try{
+ pc=await start();
+ const r=await pc.req('thread/start',{...opts,runtimeWorkspaceRoots:[cwd,home]});
+ assert.equal(r.runtimeWorkspaceRoots.length,2);assert.equal(r.modelProvider,'garden_mock');
+ const id=r.thread.id,threadId=id;
+ await pc.req('thread/name/set',{threadId,name:'handover'});
+ const state={managed:[],ids:[id]};reader=client();let launches=0;
+ const make=()=>{
+   const c=client(),take=c.ops.take;
+   c.ops.take=async(...args)=>{const result=await take(...args);
+     assert.equal(result.runtimeWorkspaceRoots.length,1);
+     assert.equal(result.runtimeWorkspaceRoots[0].toLowerCase(),cwd.toLowerCase());
+     console.log('PASS limited to project directory after starting with two runtime roots');
+     return result};
+   return c;
+ };
+ const guard=()=>assert(state.ids.includes(id));
+ seats=handovers({reader,make,state,persist:()=>{},open:async v=>{assert.equal(v,id);launches++;return true}});
+ const transfer=(action,ticket,more={})=>seats.exclusive(id,null,()=>seats.transfer(id,{action,token:ticket?.token,sandbox:'workspace-write',...more},guard));
+ const a=await pc.req('turn/start',{threadId,input:input('first')});assert(await waitFor(()=>calls.length));
+ const during=await transfer('check');console.log('during',during.status,during.reason);assert.equal(during.status,'blocked');
+ finish('first answer');assert(await waitFor(()=>events.some(e=>e.method==='turn/completed'&&e.params.turn.id===a.turn.id)));
+ const ticket=await transfer('check');assert.equal(ticket.status,'confirm');
+ const held=await transfer('take',ticket);console.log('held',held.reason);assert.equal(held.reason,'held');
+ pc.close();await sleep(1300);
+ const got=await transfer('take',ticket);console.log('acquire',got.status,got.reason,got.profile);assert.equal(got.status,'acquired');
+ assert(!state.managed.includes(id));assert.equal((await transfer('take',ticket)).reason,'changed');
+ const own=seats.clientFor(id);assert(own.ops.owns(id));
+ const before=await transfer('check');
+ await own.enqueue(id,randomUUID(),'second');
+ assert(await waitFor(()=>calls.length===2));assert.equal((await transfer('release',before)).reason,'running');
+ finish('second answer');assert(await waitFor(async()=> (await own.ops.status(id)).state==='completed'));
+ assert.equal((await transfer('release',before)).reason,'changed');
+ const ready=await transfer('check');const old=ready.seat;
+ const released=await transfer('release',ready,{open:true});console.log('release',released.status,released.reason);
+ assert.equal(released.status,'released');assert.equal(launches,1);assert.equal(seats.mode(id),'desktop');
+ await assert.rejects(seats.exclusive(id,old,()=>{}),e=>e.code===412);
+ pc=await start();const restored=await pc.req('thread/resume',{threadId,excludeTurns:true});assert.equal(restored.thread.id,id);console.log('desktop runtime root count on resume',restored.runtimeWorkspaceRoots.length);
+ assert.equal((await pc.req('thread/turns/list',{threadId})).data.length,2);
+ console.log('PASS busy writer, no forced takeover, two turns, stale ticket rejected, verified release and reverse resume');
+}finally{pc?.close();seats?.close();process.chdir(original);await cleanup()}
+// Windows stdio descriptors of an exited test child may outlive the mock server.
+for(const stream of process._getActiveHandles())if(stream.constructor.name==='Socket'&&![process.stdin,process.stdout,process.stderr].includes(stream))stream.unref();

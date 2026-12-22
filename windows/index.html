@@ -1,0 +1,122 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Codex Pocket · 电脑端</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f3;color:#19383b;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;margin:0}main{max-width:1010px;margin:6vh auto;padding:0 24px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px}header{margin-bottom:26px}h1{font-size:24px;letter-spacing:-.5px;margin:0;display:flex;gap:12px;align-items:center}h2{font-size:19px;margin:0}p,small{color:#587274}small{font-size:13px}.mark{background:#216760;color:#fff;font:700 19px monospace;border-radius:15px 15px 21px 21px;padding:11px 10px}article{display:grid;grid-template-columns:360px 1fr;gap:22px}section{background:white;border-radius:23px;border:1px solid #dae6df;padding:26px;min-width:0}button,input{font:inherit;color:inherit}button{border:none;cursor:pointer;padding:11px 20px;border-radius:13px;font-weight:600;background:#20675f;color:white}button:hover{filter:brightness(.94)}button:disabled{opacity:.45}#revoke{background:#ffefe9;color:#943f2e}#qr{width:100%;display:block;max-width:280px;margin:8px auto}#qr[hidden],button[hidden]{display:none}#net{background:#dcefe6;padding:8px 14px;font-size:13px;border-radius:22px;color:#215e50}#search{background:#f5f8f6;border:1px solid #dde9e3;border-radius:12px;padding:12px;width:100%;outline-color:#498877;margin:12px 0}label .info{flex:1}label .moves{display:flex;align-items:center;flex-wrap:wrap;gap:5px}label .moves button,label .moves a{white-space:nowrap;padding:7px 9px;border-radius:10px;font-size:12px;font-weight:600;text-decoration:none;color:#21675f;background:#e5f2ed}label .moves button.restore{background:#24675d;color:#fff}label small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#list{height:380px;overflow:auto}label{display:flex;padding:12px 8px;border-bottom:1px solid #e6ede9;gap:13px;cursor:pointer}label:hover{background:#f6faf8}label div{min-width:0}label strong{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:#226760}footer{margin-top:18px;color:#587274;font-size:13px}.note{background:#eff5f1;border-radius:13px;padding:14px;margin-top:19px;color:#355b53}#msg{color:#9c4927}#save{margin-top:16px}#count{display:inline-block;padding:14px 0 0}
+@media(max-width:770px){label{flex-wrap:wrap}label .moves{width:100%;padding-left:30px}article{grid-template-columns:1fr}main{margin:20px auto}}
+* [hidden]{display:none!important}#join{margin:20px 0 8px}#join input{width:100%;padding:13px 14px;background:#f5f8f6;border-radius:13px;border:1px solid #d4e2db;outline-color:#498877}#join button{margin:12px 0;width:100%}#err{color:#a74d36}h1 small{background:#dceee5;padding:3px 9px;border-radius:10px;font-size:12px}#net.warn{color:#895729;background:#fbefdc}#device{display:block;letter-spacing:.4px;margin-top:12px}#hint{font-size:14px;line-height:1.75}
+</style><main><header><h1><span class="mark">&gt;_</span>Codex Pocket <small>1.1.1</small></h1><span id="net">正在检查连接</span></header>
+<article><section><h2 id="title">配对你的手机</h2><p id="tip">打开手机端，选择「扫码配对」。</p>
+<form id="join" hidden autocomplete="off"><input id="code" type="password" aria-label="一次性邀请码" placeholder="粘贴 PK1- 开头的邀请码" maxlength="65" required autocomplete="off"><button id="activate">登记这台电脑</button><small id="err" role="alert"></small></form>
+<div id="phone" hidden><img id="qr" alt="限时配对二维码" hidden><div class="row"><small id="ttl"></small><button id="new" hidden>换一个码</button><button id="revoke" hidden>撤销配对</button></div></div>
+<div class="note" id="hint">仅授权自己需要的会话。手机可以直接使用流量或 Wi-Fi。</div><small id="device"></small></section>
+<section><div class="row"><h2>允许手机访问的会话</h2><button id="refresh">刷新列表</button></div>
+<p>勾选会话并点「保存选择」。手机只会显示你授权的会话，之后可以随时调整。</p><input id="search" placeholder="搜索会话或项目" autocomplete="off">
+<div id="list"></div><div class="row"><small id="count"></small><button id="save" disabled>保存选择</button></div></section></article>
+<p id="msg" role="status"></p><footer>手机控制时按接管所选权限执行。完全访问允许命令、联网及项目外读写，无需逐条审批。交还后从电脑继续。关闭网页后仍在托盘运行。右键托盘图标可暂停手机访问或退出。</footer></main>
+<script>
+const $=id=>document.getElementById(id), key=location.hash.slice(1)||sessionStorage.getItem('admin');
+sessionStorage.setItem('admin',key);history.replaceState(null,'','/');
+let rows=[],ids=new Set(),expiry=0,paired=null,phase='',checking=false,dirty=false,loaded=false;
+async function api(name,data={}){
+ const r=await fetch('/'+name,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!r.ok)throw Error();return r.json()
+}
+function bad(){ $('msg').textContent='操作未完成。请从托盘重新打开管理页，并检查 Codex 是否正常运行。'}
+function tick(){let left=Math.ceil((expiry-Date.now())/1000);$('ttl').textContent=paired?'已授权一部手机':left>0?left+' 秒后失效':'二维码已过期';if(left<=0)$('qr').hidden=true}
+async function invite(reuse=false){
+ $('new').disabled=true;
+ try{const d=await api('invite',{reuse});if(paired||phase!=='online')return;
+  $('qr').src=d.qr;$('qr').hidden=false;expiry=d.expires;tick()
+ }catch{bad()}finally{$('new').disabled=false}
+}
+$('join').onsubmit=async e=>{
+ e.preventDefault();const code=$('code').value.trim();
+ if(!/^PK1-[\w-]{43}$/.test(code)){$('err').textContent='请完整粘贴管理员发给你的邀请。';return}
+ $('activate').disabled=true;$('err').textContent='正在核对邀请…';
+ try{
+   const r=await api('enroll',{invite:code});
+   $('err').textContent=({registered:'',invalid:'邀请无效、已使用或已过期。',offline:'中转暂时不可用，请稍后重试。',slow:'请求太频繁，请稍后再试。'})[r.result];
+   if(r.result==='registered'){$('code').value='';if(phase==='revoked')await list(true);}
+   await status();
+ }catch{bad()}finally{$('activate').disabled=false}
+};
+async function status(){
+ if(checking)return;checking=true;
+ try{const st=await api('status'),next=st.relay?.phase||'online',online=next==='online';
+ $('net').textContent=({online:'中转在线',new:'等待登记',connecting:'正在重连',revoked:'登记已撤销'})[next];
+ $('net').className=online?'':'warn';
+ $('device').textContent=st.relay?'设备核对码  ·  '+st.relay.tag+(st.assistant?'　提问助手已就绪':'　提问助手未启用'):'';
+ if(st.paired!==paired||phase!==next||(online&&!st.paired&&st.expires>0&&st.expires!==expiry&&!$('new').disabled)){
+   paired=st.paired;phase=next;
+   const join=next==='new'||next==='revoked';
+   $('join').hidden=!join;$('phone').hidden=!online&&!paired;
+   $('title').textContent=join?'登记这台电脑':paired?'手机已配对':online?'配对你的手机':'等待连接';
+   $('tip').textContent=join?(next==='revoked'?'云端登记已撤销。请联系管理员获取新的邀请码。':'向管理员领取一次性邀请码。只需在电脑输入一次，无需提供 GPT 账号。'):!online?'请保持电脑联网，连接会自动恢复。':paired?'打开 Codex Pocket 查看你已授权的会话。':'用 Codex Pocket 1.1 扫描二维码，核对两端的设备码。';
+   $('hint').textContent=join?'登记后用自己的手机扫码。电脑和手机都无需安装 Tailscale。':paired?'丢失手机时请立即撤销配对。关闭此页后托盘仍会运行。':'二维码有效期 2 分钟，仅限本人使用。请勿截图转发。';
+   $('revoke').hidden=!paired;$('new').hidden=paired||!online;$('qr').hidden=true;
+   if(!paired&&online)await invite(true);else $('qr').removeAttribute('src');tick();
+ }
+ if(online&&paired)$('tip').textContent=st.count?'已授权 '+st.count+' 条会话。现在可以在手机打开会话。':'配对成功。请勾选至少一条会话并保存，然后在手机刷新。';
+ }catch{phase='';$('net').textContent='已断开';$('qr').hidden=true;bad()}finally{checking=false}
+}
+function count(){$('count').textContent='已选 '+ids.size+' / 24';$('save').disabled=!loaded||ids.size>24}
+async function takeBack(r,button){
+ button.disabled=true;
+ try{
+   const check=await api('handover',{thread:r.id,action:'check'});
+   if(check.status!=='confirm'||check.action!=='release'){
+     const tips={queue:'请先处理队列。',running:'原任务还在运行。',approval:'请在手机完成待处理请求。',goal:'请先暂停持续任务。',terminal:'后台终端仍在运行。',uncertain:'无法确认任务是否结束。',changed:'请先刷新列表。'};
+     $('msg').textContent=tips[check.reason]||'请确认会话状态后重试。';return;
+   }
+   if(!confirm('将「'+r.title+'」交还给电脑？手机仍可同步和排队。将请求桌面版打开原会话。'))return;
+   const result=await api('handover',{thread:r.id,action:'release',token:check.token,open:true});
+   if(result.status!=='released'){$('msg').textContent='会话状态已改变，请刷新后重试。';return}
+   Object.assign(r,result);render();
+   $('msg').textContent=result.opened?'手机已释放，已请求电脑打开原会话。':'手机已释放，请在电脑上打开原会话。';
+ }catch{bad()}finally{button.disabled=false}
+}
+function render(){
+ const term=$('search').value.trim().toLowerCase(); $('list').replaceChildren();
+ const sorted=[...rows].sort((a,b)=>Number(ids.has(b.id))-Number(ids.has(a.id)));
+ for(const r of sorted){if(!(r.title+' '+r.project).toLowerCase().includes(term))continue;
+ const l=document.createElement('label'),check=document.createElement('input'),box=document.createElement('div'),title=document.createElement('strong'),project=document.createElement('small');
+ check.type='checkbox';check.checked=ids.has(r.id);check.onchange=()=>{check.checked?ids.add(r.id):ids.delete(r.id);dirty=true;count();$('msg').textContent='有尚未保存的更改。'};
+ const mode=({phone:r.profile==='dangerFullAccess'?'手机控制 · 完全访问':'手机控制',restore:'手机待恢复',releasing:'释放中',desktop:'桌面同步'})[r.role]||'';
+ box.className='info';title.textContent=r.title;title.title=r.title;project.textContent=(ids.has(r.id)?mode+' · ':'')+r.project+'  ·  '+new Date(r.updated*1000).toLocaleDateString();box.append(title,project);l.append(check,box);
+ if(ids.has(r.id)){
+   const moves=document.createElement('div');moves.className='moves';l.append(moves);
+   if(r.role==='phone'||r.role==='restore'){
+      const release=document.createElement('button');release.className='restore';release.type='button';release.textContent='交还电脑';
+      release.onclick=e=>{e.preventDefault();e.stopPropagation();takeBack(r,release)};moves.append(release);
+   }else if(r.role==='desktop'&&/^[a-f0-9-]{36}$/i.test(r.id)){
+      const link=document.createElement('a');link.href='codex://threads/'+r.id;link.textContent='打开会话';link.onclick=e=>e.stopPropagation();moves.append(link);
+   }
+   const button=document.createElement('button');button.type='button';button.textContent='发文件';
+   button.onclick=e=>{e.preventDefault();e.stopPropagation();const input=document.createElement('input');input.type='file';
+    input.onchange=async()=>{const file=input.files[0];if(!file)return;
+     if(file.size>8388608){$('msg').textContent='请选择 8 MB 以内的文件。';return}
+     try{const bytes=await new Promise((y,n)=>{const reader=new FileReader();reader.onload=()=>y(reader.result.split(',')[1]);reader.onerror=n;reader.readAsDataURL(file)});
+       await api('share',{thread:r.id,file:{name:file.name,bytes}});$('msg').textContent='已放入该会话的「文件与图表」。'
+     }catch{$('msg').textContent='请先保存授权，检查文件格式和大小后重试。'}};
+    input.click()}; moves.append(button);
+ }
+ $('list').append(l)}
+ count()
+}
+async function list(force=false){
+ $('refresh').disabled=true;
+ if(force){dirty=false;loaded=false;ids.clear();rows=[];render()}
+ try{
+   const d=await api('catalog');rows=d.rows;loaded=true;
+   if(!dirty)ids=new Set(d.ids);
+   else{const valid=new Set(rows.map(r=>r.id));ids=new Set([...ids].filter(id=>valid.has(id)))}
+   render();$('msg').textContent=dirty?'列表已刷新，尚未保存的选择已保留。':rows.length?'':'请在 Codex 桌面版登录并创建会话，再刷新列表。'
+ }catch{bad()}finally{$('refresh').disabled=false}
+}
+$('search').oninput=render;$('refresh').onclick=()=>list();$('new').onclick=()=>invite(false);
+$('revoke').onclick=async()=>{if(confirm('撤销会断开手机并清空已勾选的会话。需要重新扫码并选择授权范围，继续吗？')){try{await api('revoke');await list(true);await status()}catch{bad()}}};
+$('save').onclick=async()=>{const selected=[...ids];$('save').disabled=true;try{
+ await api('allow',{ids:selected});dirty=ids.size!==selected.length||selected.some(id=>!ids.has(id));
+ $('msg').textContent=dirty?'有尚未保存的更改。':'已保存。回到手机会话列表即可刷新。';render();await status()
+}catch{bad()}finally{count()}};
+status();list();setInterval(tick,1000);setInterval(status,3000);
+</script></html>

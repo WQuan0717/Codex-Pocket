@@ -1,0 +1,11 @@
+#!/bin/sh
+# Local administrator only. Nothing on the public server issues invitations.
+set -eu
+umask 077
+test "$(id -u)" = 0
+cd /opt/pocket-relay-v2
+test -f /var/lib/pocket-relay-v2/registry.db || { echo 'Registry not initialized' >&2; exit 1; }
+case "${1:-}" in
+    invite|revoke|list) exec /usr/bin/python3 -I -B pocket.py "$@";;
+    *) echo 'admin invite NAME [--hours 24] | list | revoke ID' >&2; exit 2;;
+esac

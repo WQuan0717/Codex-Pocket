@@ -4,15 +4,15 @@
 
 **离开电脑后，用手机继续刚才的 Codex 会话。**
 
-Windows 托盘 · Android 客户端 · 邀请制中转
+Windows 托盘 · Android 客户端 · 自建中转 / Tailscale / 局域网
 
-[下载 1.1.1](https://github.com/WQuan0717/Codex-Pocket/releases/tag/v1.1.1-stable)　·　[第一次配对](#第一次配对)　·　[使用手册](使用说明.md)　·　[源码构建](docs/build.md)　·　[管理员指南](relay/管理员说明.md)
+[安装与连接](#下载与安装)　·　[第一次配对](#第一次配对)　·　[使用手册](使用说明.md)　·　[源码构建](docs/build.md)　·　[管理员指南](relay/管理员说明.md)
 
 </div>
 
 出门前让 Codex 整理两轮实验，中午打开手机，原来的项目、对话和任务进度都还在。你可以接着问「哪一组更值得继续？」，读完表格和曲线，再把一张截图发回同一条会话。
 
-Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑上执行，使用电脑上已登录的 Codex 账号、权限和额度。** 手机使用移动数据或 Wi-Fi 即可，无需安装 ChatGPT 或 Tailscale。电脑需保持唤醒、联网，Pocket 托盘需保持运行。
+Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑上执行，使用电脑上已登录的 Codex 账号、权限和额度。** 使用自己的中转时，手机可通过移动数据或 Wi-Fi 连接。已有 Tailscale 网络，或手机和电脑在同一可信局域网，也可以直接配对。电脑需保持唤醒、联网，Pocket 托盘需保持运行。
 
 ## 界面预览
 
@@ -36,24 +36,24 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 
 ## 下载与安装
 
-首次使用选下面前两项。安装前请向中转管理员领取一枚个人邀请码。私有仓库的下载链接需要 GitHub 仓库读取权限，普通使用者也可以从管理员单独接收安装包。
+首次使用请安装 Windows 程序和 Android 标准版。[发行版本](https://github.com/WQuan0717/Codex-Pocket/releases)中各文件的用途如下。自行构建见[开发说明](docs/build.md)。
 
-| 平台 | 1.1.1 下载 | 适用场景 |
-| --- | --- | --- |
-| Windows | [安装程序 EXE](https://github.com/WQuan0717/Codex-Pocket/releases/download/v1.1.1-stable/Codex-Pocket-Setup-1.1.1.exe) | 推荐。当前用户安装，带开始菜单入口、修复与卸载 |
-| Android | [标准版 APK](https://github.com/WQuan0717/Codex-Pocket/releases/download/v1.1.1-stable/Codex-Pocket-1.1.1.apk) | 推荐。Android 9 及以上兼容系统，应用名为「Codex Pocket」 |
-| Windows | [便携版 ZIP](https://github.com/WQuan0717/Codex-Pocket/releases/download/v1.1.1-stable/Codex-Pocket-Windows-1.1.1.zip) | 完整解压到固定目录，双击 `Codex Pocket.exe`。同一时间只运行一份托盘 |
-| Android | [标准版 ZIP](https://github.com/WQuan0717/Codex-Pocket/releases/download/v1.1.1-stable/Codex-Pocket-1.1.1.zip) | 传输渠道不接受 APK 时使用。解压后的 APK 与上方标准版相同 |
+| 文件 | 用途 |
+| --- | --- |
+| `Codex-Pocket-Setup-1.2.0.exe` | Windows 当前用户安装，可更改目录及设置登录自启动 |
+| `Codex-Pocket-1.2.0.apk` | Android 9 及以上兼容系统。ZIP 副本解压后为相同的 APK |
+| `Codex-Pocket-Windows-1.2.0.zip` | 便携版，完整解压后运行 `Codex Pocket.exe`。同时只运行一份托盘 |
+| `Codex-Pocket-Relay-1.2.0.zip` | 自建中转源码、部署脚本、管理页和说明。直连用户无需下载 |
 
 <details>
 <summary>旧版本迁移与文件校验</summary>
 
 - 旧测试应用「Pocket 1.1」已归档。后续使用「Codex Pocket」标准版。两者的配对、草稿和收藏独立保存。先保存需要的内容，确认标准版能收发消息后再卸载旧应用。
 - 标准版与旧 0.6 使用相同的应用标识。覆盖安装可能保留旧配对。卸载手机应用会清除其本地数据，操作前请先保存需要的内容。
-- Windows EXE 没有发布者数字签名。请核对来源和 [SHA-256 清单](https://github.com/WQuan0717/Codex-Pocket/releases/download/v1.1.1-stable/SHA256SUMS.txt)。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
+- Windows EXE 没有发布者数字签名。请核对来源和 同一版的 `SHA256SUMS.txt`。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
 
 ```powershell
-Get-FileHash .\Codex-Pocket-Setup-1.1.1.exe, .\Codex-Pocket-1.1.1.apk -Algorithm SHA256
+Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.0.apk -Algorithm SHA256
 ```
 
 </details>
@@ -62,13 +62,13 @@ Get-FileHash .\Codex-Pocket-Setup-1.1.1.exe, .\Codex-Pocket-1.1.1.apk -Algorithm
 
 1. **准备电脑。** 先在 Codex 桌面版中登录，确认能正常对话。托盘需要 Node.js 和 PowerShell 7，启动时会查找系统和 Codex 提供的运行环境。
 2. **安装并打开管理页。** 默认位置是 `%LOCALAPPDATA%\Programs\Codex Pocket`。点「更改」选择 `D:\软件` 后，程序会装到 `D:\软件\Codex Pocket`。按需勾选登录自启动。安装完成点「打开管理页」。
-3. **登记电脑。** 在本机管理页输入管理员私发的 `PK1-` 邀请码，点「登记这台电脑」。等中转在线后，再用手机配对。每枚邀请码只能登记一次。
-4. **手机扫码。** 设置手机锁屏保护，打开标准版，按提示解锁并扫描电脑显示的二维码。二维码两分钟有效。过期后点「换一个码」。在手机「设备」页核对两端的 8 位设备码。
+3. **选择连接方式。** 使用自己的中转时，在任一输入框粘贴完整邀请，核对域名后登记。使用 Tailscale 或同一可信局域网时，选择对应网卡，直接生成二维码。
+4. **手机扫码。** 设置手机锁屏保护，打开标准版，按提示解锁并扫描电脑显示的二维码。二维码两分钟有效。过期后点「换一个码」。在手机「设备」页核对中转域名和 8 位设备码，或核对直连地址。
 5. **选会话并验证。** 电脑上勾选希望手机访问的会话，点「保存选择」。手机刷新会话列表，打开原会话，发一句「请只回复收到」。两端都出现同一条消息和回复后，即可关闭管理网页，保留托盘。
 
-![Windows 本机管理页，左侧输入邀请码，右侧搜索项目并勾选会话。截图使用示例数据](docs/manager-1.0.png)
+![Windows 本机管理页，左侧选择连接方式，右侧搜索项目并勾选会话。截图使用示例数据](docs/manager-1.2.png)
 
-> 邀请码用于登记电脑，二维码用于配对手机，勾选会话决定手机能看到什么。配对成功后列表为空时，优先检查最后一步。
+> 仅自建中转需要邀请。邀请码用于登记电脑，二维码用于配对手机，勾选会话决定手机能看到什么。配对成功后列表为空时，优先检查最后一步。
 
 ## 日常使用
 
@@ -95,8 +95,9 @@ Get-FileHash .\Codex-Pocket-Setup-1.1.1.exe, .\Codex-Pocket-1.1.1.apk -Algorithm
 
 ```mermaid
 flowchart LR
-    A["Android 手机"] <-->|"移动网络或 Wi-Fi"| B["邀请制 HTTPS 中转"]
+    A["Android 手机"] <-->|"移动网络或 Wi-Fi"| B["自建 HTTPS 中转"]
     C["Windows 托盘"] -->|"主动建立连接"| B
+    A <-->|"Tailscale 或同一局域网直连"| C
     C <-->|"本机操作"| D["Codex 会话与项目文件"]
 ```
 
@@ -104,6 +105,14 @@ flowchart LR
 - 手机根据配对信息核对电脑证书，消息与文件通过内层 TLS 传输。中转可见设备标识、网络地址、连接时间和流量大小。请勿分享邀请、配对码、管理页链接或本地身份文件。
 - 一台电脑最多授权 24 条会话。会话授权限制手机可访问的对话，实际执行权限沿用 Codex 的设置。完全访问可能读写项目外的文件。交接控制权也不会隐藏另一端的历史。
 - 临时停用可点托盘的「暂停手机访问」。手机丢失或更换时，在管理页撤销旧配对，再给新手机扫码并重新选会话。管理员撤销电脑登记会停止这台电脑的中转访问。
+
+### 给自己和朋友搭建中转
+
+中转服务使用 Python 和 SQLite，管理员在自己电脑上通过 SSH 管理。输入一条备注即可创建一次性邀请。管理页能看到已登记的电脑、最近在线与使用时间、配对变化，可以撤销未用邀请或断开指定电脑。备注由发邀请的人填写，不验证真实身份。直连不会出现在中转记录中。
+
+![中转管理页，示例数据](docs/relay-1.2.png)
+
+参阅[自建与维护](relay/README.md)。[MIT 许可](relay/LICENSE)仅适用于 `relay/` 目录。客户端和其他目录未随本次改动授予该许可，第三方依赖沿用各自的许可证。
 
 ## 常见问题
 
@@ -125,4 +134,4 @@ flowchart LR
 | [relay](relay) | 中转服务、登记管理与部署模板，详见[管理员指南](relay/管理员说明.md) |
 | [tests](tests) · [scripts](scripts) | 构建辅助与回归测试，详见[开发与验证](docs/build.md) |
 
-安装包、备用 ZIP 和校验文件均放在 [GitHub Releases](https://github.com/WQuan0717/Codex-Pocket/releases)。仓库仅保存源码、文档和必要的运行资源。自建服务前请先阅读管理员指南，尤其是域名、现有站点和部署脚本的前提条件。
+安装包、备用 ZIP 和校验文件均放在 [GitHub Releases](https://github.com/WQuan0717/Codex-Pocket/releases)。仓库仅保存源码、文档和必要的运行资源。自建服务前请先阅读管理员指南，确认域名、证书和部署环境。

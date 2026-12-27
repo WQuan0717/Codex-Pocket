@@ -22,10 +22,11 @@ try{
    const u=new URL(m.url);assert.equal(u.hostname,'127.0.0.1');
    const admin=async(route,p={})=>fetch(u.origin+'/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+u.hash.slice(1)},body:JSON.stringify(p)});
    const status=await (await admin('status')).json();
+   assert.equal(status.network.phase,'new');assert.equal(status.network.selected,null);assert.equal(status.relay,undefined);
    assert.equal(status.host,'127.0.0.1');assert.notEqual(status.port,47861);
    assert.equal((await admin('invite')).status,409);
    const page=await (await fetch(u.origin)).text();assert(page.includes('登记这台电脑'));
-   console.log('PASS packaged worker starts with two loopback listeners, empty scope, no Tailscale dependency, QR disabled before registration');
+   console.log('PASS packaged worker starts with two loopback listeners, empty scope, no Tailscale dependency, no default relay, QR disabled until configured');
    checked=true;break;
  }
 }finally{cp.stdin.end('stop\n');await waiting;clearTimeout(timer)}

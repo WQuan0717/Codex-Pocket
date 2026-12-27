@@ -21,7 +21,7 @@ async function tick(){
     if(!app){
       const dir=join(process.env.LOCALAPPDATA,'CodexPocket1');
       const folder=installed(process.env.CODEX_HOME||join(homedir(),'.codex'));
-      app=await start({cloud:true,store:join(dir,'devices.json'),keys:identity(dir),assistant:{folder}});
+      app=await start({cloud:true,configurable:true,store:join(dir,'devices.json'),keys:identity(dir),assistant:{folder}});
       if(closing){app.close();return}
     }
     const info=app.status();

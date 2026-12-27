@@ -1,5 +1,6 @@
 import {desktopWake} from './wake.mjs';
 import {uplink} from './uplink.mjs';
+import {addresses,endpoint,legacyRelay,perServer,directListener} from './connections.mjs';
 import {handovers} from './handover.mjs';
 import {saveFile,shelf} from './files.mjs';
 import {validBatch} from './attachments.mjs';
@@ -26,12 +27,16 @@ const today=()=>Date.now();
 export function identity(folder){
  return JSON.parse(execFileSync('pwsh.exe',['-NoProfile','-NonInteractive','-File',join(here,'identity.ps1'),...(folder?['-Folder',folder]:[])],{encoding:'utf8',windowsHide:true}));
 }
-export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',codex=client(),keys=identity(),makeWorker=client,openDesktop,cloud=false,assistant}={}){
+export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',codex=client(),keys=identity(),makeWorker=client,openDesktop,cloud=false,assistant,configurable=false}={}){
+ if(configurable&&cloud!==true)throw Error('Configurable connections require a loopback manager');
  if(cloud&&(host!=='127.0.0.1'||port!==0))throw Error('Cloud requires a private Pocket listener');
- let link,ask;
+ let link,ask,direct,networkTimer,configuring=false,closing=false;
  let state=store&&existsSync(store)?JSON.parse(readFileSync(store,'utf8')):{ids:initial,client:'',receipts:[]};
  const root=store&&dirname(store);
  state.managed??=[];
+ if(configurable&&state.registered&&!state.connection){
+   state.connection={kind:'relay',address:legacyRelay,legacy:true};
+ }
 
  const persist=()=>{
    if(!store)return;
@@ -46,6 +51,78 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
  let known=new Set(),pending=new Map(),lastSend=0;
  const credentials=req=>(req.headers.authorization||'').replace(/^Bearer /,'');
  const checkPhone=req=>{if(!state.client||!good(digest(credentials(req)),state.client))fail(401)};
+ function phase(){
+   return link?.status().phase??(!configurable?'online':!state.connection?'new':direct?.available()?'online':'unavailable');
+ }
+ function disconnect(){
+   challenge=null;expires=0;
+   link?.close();link=null;direct?.close();direct=null;
+ }
+ function clearPhone(){
+   state.client='';challenge=null;expires=0;wake.reset();seats.restrict([]);ask?.restrict();
+   if(link||configurable){state.ids=[];state.receipts=[]}
+   persist();stopLinks();direct?.drop();link?.drop();link?.refresh();
+ }
+ function attachRelay(target,registered){
+   const ep=endpoint(target.address);
+   if(!ep||ep.address!==target.address)throw Error('Invalid relay');
+   return uplink({keys:perServer(keys,ep.address,target.legacy,target.registration),localPort:apiPort,check,
+     endpoint:{hostname:ep.hostname,port:ep.port},registered,paired:()=>!!state.client,
+     remember(){
+       state.connection=target;state.registered=true;
+       state.lastRelay=target;
+       persist();
+     }});
+ }
+ async function configure(b){
+   if(configuring||closing||state.client||pending.size)fail(409);
+   configuring=true;
+   try{
+     if(b.kind==='reset'){
+       if(state.registered&&state.connection?.kind==='relay')state.lastRelay=state.connection;
+       disconnect();state.connection=null;state.registered=false;persist();return {result:'reset'};
+     }
+     if(state.connection&&phase()!=='revoked')fail(409);
+     if(b.kind==='relay'){
+       const ep=endpoint(b.address);
+       if(!ep)return {result:'address'};
+       const previous=state.lastRelay?.address===ep.address?state.lastRelay:null;
+       const resume=!!previous&&b.resume===true;
+       if(!resume&&!/^PK1-[A-Za-z0-9_-]{43}$/.test(b.invite||''))return {result:'invalid'};
+       // A new invite gives this installation a fresh registration. A retry of
+       // the same invitation is idempotent even after a lost HTTP response.
+       const target=resume?previous:{kind:'relay',address:ep.address,registration:digest(b.invite)};
+       const next=attachRelay(target,resume);
+       try{
+         if(!resume){
+           const answer=await next.enroll(b.invite);
+           if(answer.result!=='registered'||closing){next.close();return answer}
+         }
+         if(closing){next.close();fail(409)}
+         disconnect();link=next;state.connection=target;state.registered=true;persist();
+         return {result:'registered'};
+       }catch(e){next.close();throw e}
+     }
+     const row=addresses().find(a=>a.kind===b.kind&&a.ip===b.ip);
+     if(!row)return {result:'missing'};
+     const target={kind:row.kind,ip:row.ip,name:row.name};
+     let next;
+     try{next=await directListener(target,apiPort)}catch{return {result:'listen'}}
+     if(closing||state.client){next.close();fail(409)}
+     disconnect();direct=next;state.connection=target;state.registered=false;persist();
+     return {result:'registered'};
+   }finally{configuring=false}
+ }
+ async function restoreDirect(){
+   const target=state.connection;
+   if(!target||target.kind==='relay'||closing||configuring||direct?.available())return;
+   direct?.close();direct=null;
+   try{
+     const next=await directListener(target,apiPort);
+     if(closing||configuring||state.connection!==target){next.close();return}
+     direct=next;
+   }catch{} // A sleeping computer may get the selected interface back later.
+ }
  async function handle(req,res,admin){
   const reply=(code,object)=>{
    if(res.writableEnded)return;
@@ -79,8 +156,10 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    if(!b||typeof b!=='object'||Array.isArray(b))fail();
    const ok=o=>reply(200,o);
    if(admin){
-    if(req.url==='/status')return ok({paired:!!state.client,count:state.ids.length,host,port:apiPort,expires:challenge?expires:0,relay:link?.status(),assistant:!!ask});
-    if(req.url==='/enroll'&&link)return ok(await link.enroll(b.invite));
+    if(req.url==='/status')return ok({paired:!!state.client,count:state.ids.length,host,port:apiPort,expires:challenge?expires:0,relay:link?.status(),assistant:!!ask,
+      network:configurable?{phase:phase(),selected:state.connection?{kind:state.connection.kind,address:state.connection.address,ip:state.connection.ip}:null,last:state.lastRelay?.address,interfaces:addresses()}:undefined});
+    if(req.url==='/configure'&&configurable)return ok(await configure(b));
+    if(req.url==='/enroll'&&link&&!configurable)return ok(await link.enroll(b.invite));
     if(req.url==='/catalog'){
      const rows=await codex.list();known=new Set(rows.map(x=>x.id));
      return ok({rows:rows.map(t=>({...t,...seats.describe(t.id)})),ids:state.ids});
@@ -97,18 +176,21 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
      state.ids=[...new Set(b.ids)];wake.reset();seats.restrict(state.ids);ask?.restrict();persist();return ok({count:state.ids.length});
     }
     if(req.url==='/invite'){
-     if(state.client||link&&link.status().phase!=='online')fail(409);
+     if(state.client||configuring||phase()!=='online')fail(409);
      // Reopening the manager should not invalidate another tab's visible QR.
      if(b.reuse!==true||!challenge||today()>=expires){challenge=rand();expires=today()+120000;}
-     const raw=JSON.stringify(link?{v:2,route:link.route,pin:keys.pin,code:challenge}:{v:1,ip:host,port:apiPort,pin:keys.pin,code:challenge});
+     const cfg=state.connection;
+     const data=configurable?(link?{v:3,mode:'relay',server:cfg.address,route:link.route}:{v:3,mode:cfg.kind,ip:cfg.ip,port:47861}):
+       link?{v:2,route:link.route}:{v:1,ip:host,port:apiPort};
+     const raw=JSON.stringify({...data,pin:keys.pin,code:challenge});
      return ok({qr:await QR.toDataURL(raw,{width:410,margin:3,errorCorrectionLevel:'M'}),expires});
     }
-    if(req.url==='/revoke'){state.client='';challenge=null;wake.reset();seats.restrict([]);ask?.restrict();if(link)state.ids=[];persist();stopLinks();link?.drop();return ok({done:true})}
+    if(req.url==='/revoke'){clearPhone();return ok({done:true})}
     fail(404);
    }
    if(req.url==='/pair'){
     if(state.client||!challenge||today()>expires||typeof b.code!=='string'||!good(b.code,challenge)||typeof b.secret!=='string'||!/^[\w-]{43}$/.test(b.secret))fail(401);
-    challenge=null;state.client=digest(b.secret);persist();return ok({paired:true});
+    challenge=null;state.client=digest(b.secret);persist();link?.refresh();return ok({paired:true});
    }
    checkPhone(req);
    const guard=()=>{checkPhone(req);if(!state.ids.includes(b.thread))fail(403)};
@@ -278,7 +360,7 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
  for(const s of [remote,local]){s.maxConnections=20;s.requestTimeout=s===remote?90000:15000;s.headersTimeout=12000}
  apiPort=await listen(remote,port,host);
  localPort=await listen(local,0,'127.0.0.1');
- const close=()=>{ask?.close();link?.close();wake.reset();stopLinks();for(const s of [local,remote]){s.close();s.closeAllConnections()}seats.close()};
+ const close=()=>{closing=true;clearInterval(networkTimer);ask?.close();disconnect();wake.reset();stopLinks();for(const s of [local,remote]){s.close();s.closeAllConnections()}seats.close()};
  if(assistant?.folder)try{
    ask=await questionAssistant({...assistant,keys,allowed:canAsk,
       phoneTurn:async(id,turn)=>{
@@ -286,13 +368,18 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
         return !!origin&&state.receipts.some(r=>r.thread===id&&r.queued&&r.id===origin);
       },status:id=>codex.ops.status(id,true)});
  }catch(e){if(assistant.required){close();throw e}}
- if(cloud)try{
-   link=uplink({keys,localPort:apiPort,check,endpoint:cloud===true?undefined:cloud,registered:state.registered,remember(){
+ if(configurable)try{
+   if(state.connection?.kind==='relay')link=attachRelay(state.connection,!!state.registered);
+   else await restoreDirect();
+   networkTimer=setInterval(restoreDirect,5000);networkTimer.unref();
+ }catch(e){close();throw e}
+ else if(cloud)try{
+   link=uplink({keys,localPort:apiPort,check,paired:()=>!!state.client,endpoint:cloud===true?undefined:cloud,registered:state.registered,remember(){
      if(state.registered){
        state.client='';state.ids=[];state.receipts=[];challenge=null;wake.reset();seats.restrict([]);ask?.restrict();
      }
      state.registered=true;persist();
    }});
  }catch(e){close();throw e}
- return {adminURL:'http://127.0.0.1:'+localPort+'/#'+adminKey,port:apiPort,close,status:()=>({paired:!!state.client,count:state.ids.length,phase:link?.status().phase})};
+ return {adminURL:'http://127.0.0.1:'+localPort+'/#'+adminKey,port:apiPort,close,status:()=>({paired:!!state.client,count:state.ids.length,phase:configurable?phase():link?.status().phase})};
 }

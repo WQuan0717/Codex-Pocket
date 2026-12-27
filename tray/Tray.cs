@@ -12,8 +12,8 @@ using System.Windows.Forms;
 
 [assembly:System.Reflection.AssemblyTitle("Codex Pocket")]
 [assembly:System.Reflection.AssemblyProduct("Codex Pocket")]
-[assembly:System.Reflection.AssemblyVersion("1.1.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.1.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace Pocket {
     static class Program {
@@ -140,7 +140,7 @@ namespace Pocket {
         void RefreshStartup(){try{state.AutoStart=shortcut.Enabled;}catch{state.AutoStart=false;}}
         void Sync(){
             tray.Icon=icons[state.Mode];
-            tray.Text="Codex Pocket 1.1 · "+state.Summary;
+            tray.Text="Codex Pocket 1.2 · "+state.Summary;
             menu.Sync();
         }
         void Inform(string heading,string body){tray.ShowBalloonTip(3500,heading,body,ToolTipIcon.Info);}
@@ -216,7 +216,7 @@ namespace Pocket {
                     if(openPending)OpenPage();
                     return;
                 case "waiting":
-                    state.Detail="等待云端连接";failures=0;break;
+                    state.Detail="等待网络连接";failures=0;break;
                 case "occupied":lastProblem=state.Detail="端口已占用 · 将重试";break;
                 case "error":lastProblem=state.Detail="服务异常 · 将重试";runtime=null;break;
                 default:return;

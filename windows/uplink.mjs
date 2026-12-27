@@ -8,7 +8,7 @@ const base='/pocket/v2/';
 
 // Always dial the configured HTTPS relay. The only possible destination for
 // a verified phone is this process's ephemeral, loopback-only Pocket API.
-export function uplink({keys,localPort,check,registered,remember,endpoint=production}){
+export function uplink({keys,localPort,check,registered,remember,endpoint=production,paired=()=>false}){
  const {device,route}=keys;
  if(![device,route].every(x=>/^[\w-]{43}$/.test(x))||device===route)throw Error('Missing device identity');
  const auth={Authorization:'Bearer '+device,'X-Pocket-Route':route};
@@ -39,7 +39,7 @@ export function uplink({keys,localPort,check,registered,remember,endpoint=produc
  function open(){
    const slot={ready:false};slots.add(slot);
    const done=()=>{if(slots.delete(slot))schedule()};
-   const req=slot.req=request({...endpoint,path:base+'host',method:'GET',agent:false,headers:{...auth,Connection:'Upgrade',Upgrade:'pocket-tls'}});
+   const req=slot.req=request({...endpoint,path:base+'host',method:'GET',agent:false,headers:{...auth,'X-Pocket-Paired':paired()?'yes':'no',Connection:'Upgrade',Upgrade:'pocket-tls'}});
    req.setTimeout(12000,()=>req.destroy());
    req.on('error',done);
    req.on('response',r=>{
@@ -95,5 +95,10 @@ export function uplink({keys,localPort,check,registered,remember,endpoint=produc
    }finally{registering=false}
  }
  fill();
- return {status,enroll,route,drop,close(){stopped=true;reset()}};
+ // Renew the idle channels after pairing without interrupting the phone's reply.
+ function refresh(){
+   for(const slot of slots){slot.req?.destroy();slot.sock?.destroy()}
+   slots.clear();fill();
+ }
+ return {status,enroll,route,drop,refresh,close(){stopped=true;reset()}};
 }

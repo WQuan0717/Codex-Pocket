@@ -29,6 +29,23 @@ __pycache__/
 .env.*
 devices.json
 one-time.xml
+# Local Pocket state, Codex session exports and relay configuration
+.private/
+**/CodexPocket1/
+**/pocket-ask-v1/
+identity.dpapi.*
+devices.json.*
+registry.db*
+relay-ssh-host.txt
+**/.codex/
+auth.json
+hooks.json
+config.toml
+*.jsonl
+*.har
+*.pcap*
+*.dmp
+*.bak
 **/node_modules/
 
 # Local deployment notes and exploratory scripts kept with the pre-release archive.

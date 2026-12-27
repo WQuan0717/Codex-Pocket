@@ -50,17 +50,24 @@ $env:POCKET_ANDROID_TOOLS = 'D:\Toolchains\Pocket'
 | `node tests/shelf.mjs` | 使用 `dist` 里的**已发布**标准版 APK 测试哈希匹配、会话隔离与目录跳转保护。独立签名构建的哈希不同 |
 | `node tests/ownership/assistant.mjs` | 使用本地 Codex CLI、临时配置与回环模拟模型测试提问助手 |
 | `.\tests\cloud.ps1 -Python <python.exe>` | 在本机启动测试中转，使用独立的模拟设备和证书。需要 Java、Python、`json.jar` 及可解析的 `jsqr` 模块 |
-| `node tests/manager.mjs` 和 `node tests/reader.mjs` | 用示例会话和阅读内容生成界面截图。另需 `playwright-core` 与本机 Chrome |
+| `node tests/manager.mjs` 和 `node tests/reader.mjs` | 用示例会话和阅读内容生成界面截图。另需 `playwright-core` 与本机 Edge（管理页）、Chrome（阅读器） |
 
-`tests/verify.ps1` 会向指定的真实测试会话发消息。`tests/cloud.ps1 -Live` 会操作线上测试登记。`-Staging` 和历史路由实验也依赖外部环境。它们都不属于日常离线回归。
+`tests/verify.ps1` 会向指定的真实测试会话发消息。`tests/cloud.ps1 -Live` 会操作线上测试登记。`-Staging` 和历史路由实验也依赖外部环境。旧版 public-route 测试会读取本机配对数据并请求默认中转，默认跳过。它们都不属于日常离线回归。
+
+### 1.2 连接回归
+
+- `node tests/connections.mjs` 模拟两类网卡，仅以回环地址连接，检查配对、重启和撤销。
+- `node tests/monitor.mjs` 使用示例数据测试本机管理页、来源和访问令牌校验、邀请和移除操作。
+- `.\tests\cloud.ps1 -Custom -Python <python.exe>` 用本地 TLS 代理模拟独立域名和非默认端口，同时测试两台电脑。省略 `-Custom` 可验证升级旧登记。
+- `python scripts/bundle.py` 打包中转源码与 APK 副本，并为最终五个文件生成 SHA-256 清单。
 
 ## 发行顺序
 
 1. 同步 Android 的版本名与版本码、托盘版本、Windows 服务版本和安装说明。检查外部资源许可证。
 2. 先用原签名构建标准 APK，核对应用标识、签名和 SHA-256，再更新 `windows/files.mjs` 中允许分享的文件名与哈希。之后构建 Windows 程序。
 3. 在隔离目录复核 Windows 产物。实机检查首次登记、扫码、保存授权、手机端发出消息和桌面端接收回复。
-4. 仅上传安装 EXE、标准 APK、Windows 便携 ZIP、标准 APK 的 ZIP 副本，以及 `SHA256SUMS.txt`。APK 的 ZIP 只含对应 APK。校验值应基于最终文件。
-5. 核对 GitHub 私有状态、发行标签、附件下载和 README 链接。不要上传本机重装工具、实际管理页截图、个人会话或密钥材料。
+4. 仅上传安装 EXE、标准 APK、Windows 便携 ZIP、标准 APK 的 ZIP 副本、中转源码 ZIP，以及 `SHA256SUMS.txt`。APK 的 ZIP 只含对应 APK。校验值应基于最终文件。
+5. 核对 GitHub 仓库可见范围、发行标签、附件下载和 README 链接。不要上传本机重装工具、实际管理页截图、个人会话或密钥材料。
 
 ## 依赖许可
 

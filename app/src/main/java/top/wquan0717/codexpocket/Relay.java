@@ -27,7 +27,11 @@ final class Relay implements Closeable {
     private long last;
     private int messages;
 
-    Relay(Transport pc){this(pc,HOST,443);}
+    Relay(Transport pc){
+        this.pc=pc;
+        String[] parts=pc.server.split(":",-1);
+        this.host=parts[0];this.port=parts.length==2?Integer.parseInt(parts[1]):443;
+    }
     Relay(Transport pc,String host,int port){this.pc=pc;this.host=host;this.port=port;}
     static final class Unreachable extends IOException {Unreachable(Exception cause){super(cause);}}
     static String proof(String token)throws Exception{
@@ -70,7 +74,7 @@ final class Relay implements Closeable {
             fromNet=outer.getInputStream();toNet=outer.getOutputStream();
             String endpoint=pc.route.isEmpty()?"/pocket/v1/link":"/pocket/v2/link";
             String headerRoute=pc.route.isEmpty()?"":"X-Pocket-Route: "+pc.route+"\r\n";
-            String upgrade="GET "+endpoint+" HTTP/1.1\r\nHost: "+host+"\r\nConnection: Upgrade\r\nUpgrade: pocket-tls\r\n"+headerRoute+"X-Pocket-Proof: "+proof(credential)+"\r\n\r\n";
+            String upgrade="GET "+endpoint+" HTTP/1.1\r\nHost: "+host+(port==443?"":":"+port)+"\r\nConnection: Upgrade\r\nUpgrade: pocket-tls\r\n"+headerRoute+"X-Pocket-Proof: "+proof(credential)+"\r\n\r\n";
             toNet.write(upgrade.getBytes(StandardCharsets.US_ASCII));toNet.flush();
             String head=header(fromNet);int code=status(head);
             if(code==401||code==429)throw new Transport.Failure(code);

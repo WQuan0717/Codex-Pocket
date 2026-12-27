@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('list','invite','revoke')][string]$Action='list',
+    [ValidateSet('list','status','invite','revoke')][string]$Action='list',
     [string]$Name,
     [int]$Hours=24,
     [string]$Id
@@ -30,6 +30,7 @@ function Convert-PocketDate([long]$Stamp){
 }
 foreach($line in $lines){
     $row=ConvertFrom-Json $line
+    if($Action -eq 'status'){$row;continue}
     if($Action -eq 'invite'){
         Write-Output ('ID      '+$row.id)
         Write-Output ('Expires '+(Convert-PocketDate $row.expires))

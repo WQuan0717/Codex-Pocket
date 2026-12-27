@@ -1,5 +1,5 @@
 [Unit]
-Description=Codex Pocket 1.0 device relay
+Description=Codex Pocket device relay
 After=network.target
 
 [Service]

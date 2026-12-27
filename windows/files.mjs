@@ -36,6 +36,7 @@ const releases=new Map([
  ['Codex-Pocket-1.1.0.apk','abbebdc8872d12ea29cde9df12495763f3022a1ea7b63d409472ce9bc6636f69'],
  ['Codex-Pocket-1.1.0-Parallel.apk','4dc846aebf8b7214fbeeba2f0524ddc9a41668c4a98a7a8aec184233fd62c08f'],
  ['Codex-Pocket-1.1.1-Parallel.apk','58fe2abb814e3335085e9a3f54abf02e790e307f6df6e7950ef6bc77761e0b37'],
+ ['Codex-Pocket-1.2.0.apk','ccc15589da28fe3cab796c77710652bd321b8e0c03cb44db40bd8302a7ece69c'],
  ['Codex-Pocket-1.1.1.apk','a79b4cf59124029cb83c1658ba397aefcb6ac3a659519cc4b995d95d527de806'],
  ['Codex-Pocket-1.0.1-Parallel.apk','4b26e05171821198ceb5b27701a09085c340476fafe2d6615114276f649bed83']
 ]);

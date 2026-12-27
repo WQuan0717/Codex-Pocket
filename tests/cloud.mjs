@@ -1,6 +1,7 @@
 import {start,identity} from '../windows/bridge.mjs';
 import {join,resolve} from 'node:path';
-import {createRequire} from 'node:module';
+import https from 'node:https';
+import {syncBuiltinESMExports,createRequire} from 'node:module';
 import {readFileSync,mkdtempSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFileSync,spawn} from 'node:child_process';
@@ -14,6 +15,8 @@ const require=createRequire(import.meta.url);
 const {PNG}=require('../windows/node_modules/pngjs');
 const jsQR=require('jsqr');
 const [java,cp,python,mode]=process.argv.slice(2),live=mode==='live';
+const custom=mode==='custom',migrate=mode==='local';
+let upgraded=false;
 const staging=mode==='stage',stage=staging?readFileSync('build/stagepath','utf8').trim():'';
 if(staging)assert(/^\/root\/pocket-1\.0-stage-[a-zA-Z0-9]{8}$/.test(stage));
 const ssh=['-o','BatchMode=yes','-o','ConnectTimeout=8','-o','StrictHostKeyChecking=yes'];
@@ -63,13 +66,14 @@ async function pc(name){
  const c={id,sent:0};
  c.restart=async()=>{
    c.app?.close();
-   c.app=await start({keys,store:join(dir,'devices.json'),initial:[id],cloud:endpoint,codex:{
+   c.app=await start({keys,store:join(dir,'devices.json'),initial:[id],cloud:custom||upgraded?true:endpoint,configurable:custom||upgraded,codex:{
      close(){},read:async t=>({id:t}),history:async()=>({sample:'TEST'.repeat(105000)}),
      enqueue:async(i,k,text)=>{assert.equal(i,id);assert.equal(text,'PRIVATE-TEST-PAYLOAD ☁');c.sent++;return 'queued'}
    }});
  };
  await c.restart();
  c.post=async(route,data={},expected=200)=>{
+   if(custom&&route==='enroll'){route='configure';data={...data,kind:'relay',address:'https://relay.example.test:9443/'}}
    const u=new URL(c.app.adminURL);
    const r=await fetch(u.origin+'/'+route,{method:'POST',headers:{Authorization:'Bearer '+u.hash.slice(1),'Content-Type':'application/json'},body:JSON.stringify(data)});
    assert.equal(r.status,expected);return r.json();
@@ -101,6 +105,18 @@ function phone(c,peer){
 const deadline=setTimeout(()=>{console.error('Test timed out');for(const p of phones)p.kill();hub?.kill();process.exit(2)},130000);
 try{
  if(!live)await local();
+ if(custom||migrate){
+   const request=https.request;
+   https.request=(opts,...args)=>{
+     if(!custom&&opts.hostname==='127.0.0.1'){
+       assert.equal(opts.hostname,'127.0.0.1');
+       return request(opts,...args);
+     }
+     assert.equal(opts.hostname,custom?'relay.example.test':'monitor.wquan0717.top');assert.equal(opts.port,custom?9443:443);
+     return request({...opts,...endpoint},...args);
+   };
+   syncBuiltinESMExports();
+ }
  const a=await pc('A'),b=await pc('B'),first=issue('qa-'+randomUUID().slice(0,8));
  await a.post('invite',{},409);
  assert.equal((await a.post('enroll',{invite:first.code})).result,'registered');
@@ -114,7 +130,7 @@ try{
     assert(firstQR.qr===sameQR.qr&&firstQR.expires===sameQR.expires);
     const nextQR=await c.post('invite',{reuse:false});
     assert(firstQR.qr!==nextQR.qr);
-    c.code=await c.qr();
+    c.code=await c.qr();assert.equal(c.code.v,custom?3:2);
  }
  assert.notEqual(a.tag,b.tag);assert.notEqual(a.code.pin,b.code.pin);
  console.log('PASS one-time invites, separate registration, QR, pin and device code');
@@ -127,12 +143,27 @@ try{
  await Promise.all(computers.map(c=>c.expect('PAIRED')));
  for(const c of computers){assert.equal(c.sent,1);assert(c.app.status().paired)}
  console.log('PASS two concurrent Android clients, isolated history, wrong route, wrong pin, duplicate send');
+ if(migrate)upgraded=true;
  await a.restart();await a.settle('online');
+ if(migrate){
+   const state=await a.post('status');
+   assert.equal(state.network.selected.kind,'relay');assert(state.paired);assert.equal(state.count,1);
+   console.log('PASS 1.1 registration migration retains route, pairing and grants');
+ }
  if(!live){for(const s of sockets)s.destroy();await sleep(2500);await Promise.all(computers.map(c=>c.settle('online')))}
  for(const c of computers)c.send('CHECK');
  await Promise.all(computers.map(c=>c.expect('RESTORED')));
  console.log('PASS restart and reconnect with saved pairing');
+ if(custom){
+   const view=admin('status');
+   assert.equal(view.devices.length,2);
+   assert(view.devices.every(d=>d.online&&d.used&&d.paired===1&&d.links>0));
+   assert.equal(view.events.filter(e=>e.kind==='paired').length,2);
+   for(const secret of [first.code,second.code,a.code.route,b.code.route,'PRIVATE-TEST-PAYLOAD'])assert(!JSON.stringify(view).includes(secret));
+   console.log('PASS independent relay, pairing events, active connection counts, no secrets in status');
+ }
  assert.equal(admin('revoke',first.id).revoked,1);
+ if(custom)assert.deepEqual(admin('status').devices.map(x=>x.id),[second.id]);
  ids.splice(ids.indexOf(first.id),1);
  await a.settle('revoked');
  a.send('REVOKED');b.send('OK');

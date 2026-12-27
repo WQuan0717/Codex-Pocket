@@ -12,7 +12,25 @@ public final class CloudPhone {
         int port=setup.getInt("port");
         String thread=setup.getString("thread"),peer=setup.getString("peer");
         JSONObject qr=Transport.scan(setup.getJSONObject("qr").toString());
-        check(qr.getInt("v")==2&&!qr.has("ip"));
+        check(!qr.has("ip"));
+        if(qr.getInt("v")==3)check("relay".equals(qr.getString("mode"))&&"relay.example.test:9443".equals(qr.getString("server")));
+        else check(qr.getInt("v")==2);
+        if(qr.getInt("v")==3){
+            for(String mode:new String[]{"tailscale","lan"}){
+                JSONObject q=new JSONObject(qr.toString());
+                q.remove("server");q.remove("route");
+                String ip=mode.equals("lan")?"192.168.20.5":"100.95.66.5";
+                q.put("ip",ip).put("port",47861).put("mode",mode);
+                Transport direct=new Transport(Transport.scan(q.toString()).put("secret",Transport.generate()));
+                check(direct.fixedDirect&&direct.route.isEmpty()&&direct.server.isEmpty()&&ip.equals(direct.ip));
+                for(String bad:new String[]{"127.0.0.1","203.0.113.5","169.254.34.2","0.0.0.0"}){
+                    try{Transport.scan(q.put("ip",bad).toString());throw new AssertionError("non-private QR");}
+                    catch(IOException expected){}
+                }
+                try{Transport.scan(q.put("ip",ip).put("server","unwanted.example").toString());throw new AssertionError("mixed QR");}
+                catch(IOException expected){}
+            }
+        }
         String code=qr.getString("code");
         qr.put("secret",Transport.generate());
         Transport t=new Transport(qr);

@@ -14,9 +14,10 @@ namespace Pocket {
             get {
                 if(Paused)return "已暂停手机访问";
                 if(!Ready)return Detail;
-                if(Phase=="new")return "打开管理页输入邀请码";
+                if(Phase=="new")return "打开管理页选择连接方式";
+                if(Phase=="unavailable")return "等待直连网卡恢复";
                 if(Phase=="revoked")return "设备已停用 · 请重新登记";
-                if(Phase=="connecting")return "正在重连云端";
+                if(Phase=="connecting")return "正在重连中转";
                 return Paired?"运行中  ·  已授权 "+Count+" 个会话":"运行中  ·  等待手机配对";
             }
         }
@@ -41,7 +42,7 @@ namespace Pocket {
             MinimumSize=new Size(D(264),0);BackColor=Color.White;
             Padding=new Padding(D(6));ShowImageMargin=false;ShowCheckMargin=false;
             Renderer=new Painter(scale,status);
-            Entry("Codex Pocket 1.1","head",76,show);
+            Entry("Codex Pocket 1.2","head",76,show);
             OpenWeb=Entry("打开管理页","open",42,show);
             Pause=Entry("暂停手机访问","pause",42,pause);
             Restart=Entry("重新连接","refresh",42,restart);

@@ -261,7 +261,7 @@ namespace Pocket {
             desktop.Visible=automatic.Visible=notice.Visible=false;completion.Visible=true;
             heading.Text="安装完成";caption.Text="程序位置";
             completion.Text=(reboot?"请重新启动 Windows 后从开始菜单打开 Codex Pocket。":
-                "打开管理页后，使用邀请码登记电脑，再用手机扫码配对。已登记的电脑可以继续使用原配对。")+
+                "打开管理页，选择自建中转、Tailscale 或局域网，再用手机扫码。已配对的设备可继续使用。")+
                 (String.IsNullOrEmpty(extra)?"":"\n"+extra);
             ok.Text="打开管理页";ok.Visible=!reboot;cancel.Text="完成";
             if(reboot){cancel.Left=ok.Right-cancel.Width;AcceptButton=cancel;}

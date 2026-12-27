@@ -157,7 +157,7 @@ public final class MainActivity extends Ui {
         add(l,txt("把会话带在身边",28,INK,true));gap(l,12);
         TextView desc=add(l,txt("查看电脑上正在进行的工作，接着原来的对话发消息。",16,MUTE,false));desc.setLineSpacing(dp(4),1);
         gap(l,21);LinearLayout help=card(l);add(help,txt("首次连接",16,SEA,true));gap(help,11);
-        add(help,txt("1   在 Windows 打开 Codex Pocket\n2   在电脑管理页输入邀请码并登记\n3   用本机扫码，勾选会话并在电脑保存",14,INK,false)).setLineSpacing(dp(7),1);
+        add(help,txt("1   在电脑管理页选择连接方式\n2   自建中转需邀请，直连只需选择网卡\n3   手机扫码，在电脑勾选并保存会话",14,INK,false)).setLineSpacing(dp(7),1);
         gap(l,19);add(l,button("扫码配对",true,v->camera()));gap(l,10);
         add(l,button("从图片中识别",false,v->{
             if(pairing)return;
@@ -264,9 +264,9 @@ public final class MainActivity extends Ui {
         add(content,txt("我的电脑",26,INK,true));gap(content,17);
         LinearLayout info=card(content);LinearLayout heading=add(info,row());icon(heading,"pc",SEA,24);gap(heading,9);
         flex(heading,txt("Windows 笔记本",18,INK,true));fit(heading,chip("已配对",SEA,LIGHT));
-        gap(info,15);add(info,txt(pc.viaPublic?"上次连接   ·   公网加密中转":pc.usedDirect?"上次连接   ·   Tailscale 直连":"正在等待首次连接",15,SEA,true));gap(info,10);
-        add(info,label("公网入口   ·   "+Relay.HOST));gap(info,10);
-        add(info,label(pc.route.isEmpty()?"旧版电脑   ·   "+pc.ip:"设备核对码   ·   "+pc.tag));gap(info,10);
+        gap(info,15);add(info,txt("连接方式   ·   "+pc.kindName(),15,SEA,true));gap(info,10);
+        add(info,label(pc.fixedDirect?"电脑地址   ·   "+pc.ip+":"+pc.port:"中转地址   ·   "+pc.server));gap(info,10);
+        add(info,label(pc.fixedDirect?"仅直连，不使用中转":pc.route.isEmpty()?"旧版电脑   ·   "+pc.ip:"设备核对码   ·   "+pc.tag));gap(info,10);
         add(info,label("电脑证书指纹   "+pc.pin.substring(0,12)+"…"));
         gap(content,17);LinearLayout privacy=card(content);add(privacy,txt("会话与隐私",17,INK,true));gap(privacy,10);
         add(privacy,txt("在电脑上选择共享会话。消息沿用原会话的权限与额度。",15,MUTE,false)).setLineSpacing(dp(4),1);
@@ -283,7 +283,7 @@ public final class MainActivity extends Ui {
         }
         gap(content,22);add(content,button("立即锁定",true,v->lock()));gap(content,10);
         TextView remove=add(content,button("移除此电脑",false,v->forget()));remove.setTextColor(WARN);press(remove,night?GOLD:0xfff9ede6,17,v->forget());
-        gap(content,21);add(content,label("Codex Pocket    1.1.1")).setGravity(Gravity.CENTER);gap(content,10);nav();
+        gap(content,21);add(content,label("Codex Pocket    1.2.0")).setGravity(Gravity.CENTER);gap(content,10);nav();
     }
     void home(){
         start(1);active="";records.clear();
@@ -307,7 +307,7 @@ public final class MainActivity extends Ui {
         body=scrollArea(18);nav();drawList();loadList();
     }
     void online(boolean ok){
-        signal.setText(ok?(pc.viaPublic?"公网":"直连"):"未连接");signal.setTextColor(ok?SEA:WARN);
+        signal.setText(ok?(pc.viaPublic?"中转":"直连"):"未连接");signal.setTextColor(ok?SEA:WARN);
         signal.setBackground(box(ok?LIGHT:GOLD,16));signal.setVisibility(ok?View.GONE:View.VISIBLE);
     }
     void later(int ms){
@@ -318,7 +318,7 @@ public final class MainActivity extends Ui {
         int id=epoch;Transport local=pc;refreshing=true;
         pool.execute(()->{try{
             JSONArray items=local.post("/list",tools.overview()).getJSONArray("rows");
-            ui.post(()->{if(id!=epoch)return;refreshing=false;boolean changed=!threads.toString().equals(items.toString())||!("公网".contentEquals(signal.getText())||"直连".contentEquals(signal.getText()));
+            ui.post(()->{if(id!=epoch)return;refreshing=false;boolean changed=!threads.toString().equals(items.toString())||!("中转".contentEquals(signal.getText())||"直连".contentEquals(signal.getText()));
                 threads=items;online(true);
                 if(tools.toOpen!=null&&!tools.toOpen.isEmpty()){
                     String target=tools.toOpen;tools.toOpen="";

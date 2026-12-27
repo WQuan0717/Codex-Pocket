@@ -52,7 +52,7 @@ export function client(){
         waiting.set(id,finish);send({id,method,params});
       });
     }
-    return call('initialize',{clientInfo:{name:'codex_pocket',title:'Codex Pocket',version:'1.1.1'},capabilities:{experimentalApi:true}}).then(()=>{
+    return call('initialize',{clientInfo:{name:'codex_pocket',title:'Codex Pocket',version:'1.2.0'},capabilities:{experimentalApi:true}}).then(()=>{
       send({method:'initialized'});return call;
     },e=>{cp.kill();throw e});
   }

@@ -7,6 +7,10 @@ import {get} from 'node:https';
 import assert from 'node:assert/strict';
 import {identity} from '../windows/bridge.mjs';
 import {dataFolder} from '../windows/storage.mjs';
+if (process.env.POCKET_RUN_LEGACY_RELAY_CHECK !== '1') {
+  console.log('Skipped live relay check. See docs/build.md.');
+  process.exit(0);
+}
 const folder=dataFolder(process.env.LOCALAPPDATA);
 const {client}=JSON.parse(readFileSync(join(folder,'devices.json'),'utf8'));
 assert(/^[a-f0-9]{64}$/.test(client));

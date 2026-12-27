@@ -1,4 +1,4 @@
-param([string]$Python='python',[switch]$Live,[switch]$Staging)
+param([string]$Python='python',[switch]$Live,[switch]$Staging,[switch]$Custom)
 $ErrorActionPreference='Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $tools=& (Join-Path $PWD 'scripts\AndroidTools.ps1')
@@ -14,6 +14,7 @@ if($LASTEXITCODE){throw 'test CA'}
 $src='app\src\main\java\top\wquan0717\codexpocket'
 & "$jdk\javac.exe" -encoding UTF-8 --release 8 -classpath "$tools\json.jar" -d $dest "$src\Transport.java" "$src\Relay.java" tests\CloudPhone.java
 if($LASTEXITCODE){throw 'java compile'}
-$mode=if($Live){'live'}elseif($Staging){'stage'}else{'local'}
+if($Custom -and ($Live -or $Staging)){throw 'Custom test is local only'}
+$mode=if($Custom){'custom'}elseif($Live){'live'}elseif($Staging){'stage'}else{'local'}
 node tests/cloud.mjs "$jdk\java.exe" "$dest;$tools\json.jar" $Python $mode
 if($LASTEXITCODE){throw 'cloud test failed'}

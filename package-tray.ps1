@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $null=New-Item -ItemType Directory -Path 'dist','build' -Force
-$files=@('Codex Pocket.exe','使用说明.md','启用提问助手.cmd','停用提问助手.cmd','docs\manager-1.0.png','docs\markdown-preview.png','docs\reader-night.png')
+$files=@('Codex Pocket.exe','使用说明.md','启用提问助手.cmd','停用提问助手.cmd','docs\manager-1.2.png','docs\markdown-preview.png','docs\reader-night.png')
 $files+=Get-ChildItem windows -File|Where-Object {$_.Name -eq 'package.json' -or ($_.Name -ne 'storage.mjs' -and $_.Extension -in '.mjs','.html','.ps1')}|ForEach-Object{'windows\'+$_.Name}
 # Include the QR library and its two runtime dependencies, without CLI-only packages.
 foreach($dependency in 'qrcode','pngjs','dijkstrajs'){

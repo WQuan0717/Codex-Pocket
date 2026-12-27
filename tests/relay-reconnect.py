@@ -1,10 +1,11 @@
 """Exercise lost idle connections without a phone or any registered device."""
 import asyncio as aio
 import sys
-import sqlite3
+
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'relay'))
-from pocket import Hub
+import pocket
+pocket.DB=Path(":memory:")
 
 async def pair():
     future=aio.get_running_loop().create_future()
@@ -18,9 +19,10 @@ async def pair():
         server.close()
 
 async def run(mode):
-    db=sqlite3.connect(':memory:')
-    db.executescript("CREATE TABLE devices(id TEXT); INSERT INTO devices VALUES ('pc');")
-    hub=Hub(db)
+    db=pocket.registry()
+    db.execute("INSERT INTO devices VALUES ('pc','sample','host','route',0)")
+    db.commit()
+    hub=pocket.Hub(db)
     tasks=[]
     streams=[]
     async def pc():

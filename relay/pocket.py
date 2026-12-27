@@ -25,8 +25,29 @@ def registry():
     db.executescript("""
     CREATE TABLE IF NOT EXISTS invites(id TEXT PRIMARY KEY, label TEXT NOT NULL, code TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, label TEXT NOT NULL, host TEXT NOT NULL UNIQUE, route TEXT NOT NULL UNIQUE, created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS presence(id TEXT PRIMARY KEY, seen INTEGER NOT NULL DEFAULT 0, paired INTEGER,
+        used INTEGER NOT NULL DEFAULT 0, links INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, online INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, stamp INTEGER NOT NULL, device TEXT, label TEXT, kind TEXT NOT NULL);
     """)
     return db
+
+def event(db,ident,label,kind):
+    db.execute('INSERT INTO events(stamp,device,label,kind) VALUES (?,?,?,?)',
+               (int(time.time()),ident,label,kind))
+    db.execute('DELETE FROM events WHERE seq <= (SELECT max(seq)-100 FROM events)')
+
+def summary(db):
+    now=int(time.time())
+    rows=[]
+    for r in db.execute("""SELECT d.id,d.label,d.created,p.seen,p.paired,p.used,p.links,p.active,p.online
+                            FROM devices d LEFT JOIN presence p ON p.id=d.id ORDER BY d.created DESC"""):
+        dev=dict(r)
+        dev['online']=bool(dev['online'] and now-40<=dev['seen']<=now+5)
+        if not dev['online']:dev['active']=0
+        rows.append(dev)
+    return dict(devices=rows,invites=[dict(r) for r in db.execute(
+        'SELECT id,label,expires FROM invites WHERE expires>? ORDER BY expires',(now,))],
+        events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY seq DESC LIMIT 100')],now=now)
 
 def issue(db,label,hours):
     if not 1<=hours<=168 or not re.fullmatch(r'[\w .-]{1,48}',label) or not label.strip():
@@ -35,7 +56,9 @@ def issue(db,label,hours):
     ident=secrets.token_hex(8)
     expiry=int(time.time())+hours*3600
     with db:
+        db.execute('DELETE FROM invites WHERE expires<=?', (int(time.time()),))
         db.execute('INSERT INTO invites VALUES (?,?,?,?)',(ident,label,hashed(code),expiry))
+        event(db,ident,label,'invited')
     return dict(id=ident,code=code,expires=expiry)
 
 def enroll(db,secret,route,code):
@@ -53,14 +76,19 @@ def enroll(db,secret,route,code):
             if not inv:return False
             db.execute('INSERT INTO devices VALUES (?,?,?,?,?)',(inv['id'],inv['label'],host,addr,now))
             db.execute('DELETE FROM invites WHERE id=?',(inv['id'],))
+            event(db,inv['id'],inv['label'],'registered')
             return True
     except sqlite3.IntegrityError:
         return False
 
 def revoke(db,ident):
     with db:
+        db.execute('BEGIN IMMEDIATE')
+        record=db.execute('SELECT label FROM invites WHERE id=? UNION ALL SELECT label FROM devices WHERE id=?',(ident,ident)).fetchone()
         a=db.execute('DELETE FROM invites WHERE id=?',(ident,)).rowcount
         b=db.execute('DELETE FROM devices WHERE id=?',(ident,)).rowcount
+        db.execute('DELETE FROM presence WHERE id=?',(ident,))
+        if record:event(db,ident,record['label'],'revoked' if b else 'cancelled')
         return a+b
 
 async def reply(w,status):
@@ -101,18 +129,45 @@ async def splice(pc,phone):
 class Hub:
     def __init__(self,db):
         self.db=db
+        with db:db.execute('UPDATE presence SET online=0,active=0')
         self.idle={}
         self.active={}
         self.peers=0
+    def arrival(self,ident,paired):
+        now=int(time.time())
+        with self.db as db:
+            device=db.execute('SELECT label FROM devices WHERE id=?',(ident,)).fetchone()
+            if not device:return
+            prev=db.execute('SELECT paired FROM presence WHERE id=?',(ident,)).fetchone()
+            state={'yes':1,'no':0}.get(paired)
+            if state is not None and (prev is None or prev['paired']!=state):
+                if state or (prev and prev['paired']==1):
+                    event(db,ident,device['label'],'paired' if state else 'unpaired')
+            db.execute('''INSERT INTO presence(id,seen,paired,online) VALUES (?,?,?,1)
+                          ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,paired=excluded.paired,online=1''',(ident,now,state))
+    def traffic(self,ident,delta):
+        now=int(time.time())
+        with self.db as db:
+            if delta>0:
+                db.execute('UPDATE presence SET active=active+1, used=?,seen=?,links=links+1 WHERE id=?',(now,now,ident))
+            else:
+                db.execute('UPDATE presence SET active=max(0,active-1),used=?,seen=? WHERE id=?',(now,now,ident))
     async def monitor(self):
+        beat=0
         while True:
             await aio.sleep(1)
+            beat+=1
+            if beat%15==0 and self.active:
+                now=int(time.time())
+                with self.db as db:
+                    db.execute('UPDATE presence SET seen=?, used=CASE WHEN active>0 THEN ? ELSE used END WHERE online=1',(now,now))
             for ident,connections in list(self.active.items()):
                 if not self.db.execute('SELECT 1 FROM devices WHERE id=?',(ident,)).fetchone():
                     for task in list(connections):task.cancel()
-    async def host(self,ident,r,w):
+    async def host(self,ident,r,w,paired=None):
         group=self.active.setdefault(ident,set())
         if len(group)>=10:return await reply(w,429)
+        self.arrival(ident,paired)
         task=aio.current_task()
         group.add(task)
         pool=self.idle.setdefault(ident,[])
@@ -149,7 +204,9 @@ class Hub:
                 committed=True
                 if decision==b'N\n':return await reply(writer,401)
                 await reply(writer,101)
-                await splice((r,w),(reader,writer))
+                self.traffic(ident,1)
+                try:await splice((r,w),(reader,writer))
+                finally:self.traffic(ident,-1)
                 return
         finally:
             if lost and not lost.done():lost.cancel()
@@ -161,6 +218,8 @@ class Hub:
             if not group:
                 self.active.pop(ident,None)
                 self.idle.pop(ident,None)
+                with self.db as db:
+                    db.execute('UPDATE presence SET online=0,active=0 WHERE id=?',(ident,))
     async def phone(self,ident,r,w,proof):
         # A restarting host can register fresh connections while an old
         # connection's FIN is still in flight. Keep the phone socket here.
@@ -199,7 +258,7 @@ class Hub:
                 return await reply(w,400)
             if path==BASE+'host' and TOKEN.fullmatch(secret):
                 device=self.db.execute('SELECT id FROM devices WHERE host=? AND route=?',(hashed(secret),hashed(route))).fetchone()
-                if device:return await self.host(device['id'],r,w)
+                if device:return await self.host(device['id'],r,w,h.get('x-pocket-paired'))
             proof=h.get('x-pocket-proof','')
             if path==BASE+'link' and TOKEN.fullmatch(route) and PROOF.fullmatch(proof):
                 device=self.db.execute('SELECT id FROM devices WHERE route=?',(hashed(route),)).fetchone()
@@ -225,11 +284,13 @@ def main():
     inv.add_argument('name')
     inv.add_argument('--hours',type=int,default=24)
     commands.add_parser('list')
+    commands.add_parser('status')
     commands.add_parser('revoke').add_argument('id')
     args=ap.parse_args()
     db=registry()
     try:
         if args.action=='serve':aio.run(serve(db,args.port))
+        elif args.action=='status':print(json.dumps(summary(db)))
         elif args.action=='invite':print(json.dumps(issue(db,args.name,args.hours)))
         elif args.action=='revoke':print(json.dumps({'revoked':revoke(db,args.id)}))
         else:

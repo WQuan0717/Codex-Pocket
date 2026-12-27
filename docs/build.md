@@ -59,7 +59,7 @@ $env:POCKET_ANDROID_TOOLS = 'D:\Toolchains\Pocket'
 - `node tests/connections.mjs` 模拟两类网卡，仅以回环地址连接，检查配对、重启和撤销。
 - `node tests/monitor.mjs` 使用示例数据测试本机管理页、来源和访问令牌校验、邀请和移除操作。
 - `.\tests\cloud.ps1 -Custom -Python <python.exe>` 用本地 TLS 代理模拟独立域名和非默认端口，同时测试两台电脑。省略 `-Custom` 可验证升级旧登记。
-- `python scripts/bundle.py` 打包中转源码与 APK 副本，并为最终五个文件生成 SHA-256 清单。
+- `python scripts/bundle.py` 打包中转源码与 APK 副本，并为最终五个文件生成 SHA-256 清单。Windows 版本取自 `windows/package.json`。仅更新手机时，保留与 Windows 同版本的已发布 APK 及其校验文件，供脚本核对会话文件白名单。新版 APK 从花园或 Release 下载。
 
 ## 发行顺序
 

@@ -36,21 +36,23 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 
 ## 下载与安装
 
-首次使用请安装 Windows 程序和 Android 标准版。[发行版本](https://github.com/WQuan0717/Codex-Pocket/releases)中各文件的用途如下。自行构建见[开发说明](docs/build.md)。
+[从花园下载](https://wquan0717.top/projects/codex-pocket/#download) · [GitHub Release](https://github.com/WQuan0717/Codex-Pocket/releases/tag/v1.2.1) · [自行构建](docs/build.md)
+
+首次使用请选择 Windows 1.2.0 安装程序和 Android 1.2.1 标准版。两端可直接配对。自建中转更新至 1.2.1，支持给已登记的电脑改名。
 
 | 文件 | 用途 |
 | --- | --- |
 | `Codex-Pocket-Setup-1.2.0.exe` | Windows 当前用户安装，可更改目录及设置登录自启动 |
 | `Codex-Pocket-1.2.1.apk` | Android 9 及以上兼容系统。ZIP 副本解压后为相同的 APK |
 | `Codex-Pocket-Windows-1.2.0.zip` | 便携版，完整解压后运行 `Codex Pocket.exe`。同时只运行一份托盘 |
-| `Codex-Pocket-Relay-1.2.0.zip` | 自建中转源码、部署脚本、管理页和说明。直连用户无需下载 |
+| `Codex-Pocket-Relay-1.2.1.zip` | 自建中转源码、部署脚本、管理页和说明。直连用户无需下载 |
 
 <details>
 <summary>旧版本迁移与文件校验</summary>
 
 - 旧测试应用「Pocket 1.1」已归档。后续使用「Codex Pocket」标准版。两者的配对、草稿和收藏独立保存。先保存需要的内容，确认标准版能收发消息后再卸载旧应用。
 - 标准版与旧 0.6 使用相同的应用标识。覆盖安装可能保留旧配对。卸载手机应用会清除其本地数据，操作前请先保存需要的内容。
-- Windows EXE 没有发布者数字签名。请核对来源和 同一版的 `SHA256SUMS.txt`。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
+- Windows EXE 没有发布者数字签名。请核对来源和同一版的 `SHA256SUMS.txt`。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
 
 ```powershell
 Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.1.apk -Algorithm SHA256
@@ -109,7 +111,7 @@ flowchart LR
 
 ### 给自己和朋友搭建中转
 
-中转服务使用 Python 和 SQLite，管理员在自己电脑上通过 SSH 管理。输入一条备注即可创建一次性邀请。管理页能看到已登记的电脑、最近在线与使用时间、配对变化，可以撤销未用邀请或断开指定电脑。备注由发邀请的人填写，不验证真实身份。直连不会出现在中转记录中。
+中转服务使用 Python 和 SQLite，管理员在自己电脑上通过 SSH 管理。输入一条备注即可创建一次性邀请。管理页能看到已登记的电脑、最近在线与使用时间、配对变化，可以重命名电脑、撤销未用邀请或断开指定电脑。备注由发邀请的人填写，不验证真实身份。直连不会出现在中转记录中。
 
 ![中转管理页，示例数据](docs/relay-1.2.png)
 

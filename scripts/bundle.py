@@ -1,5 +1,6 @@
 """Bundle only reviewed release files, never a workspace snapshot."""
 from hashlib import sha256
+import json
 import re
 from pathlib import Path
 from xml.etree.ElementTree import parse
@@ -9,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 VERSION = parse(ROOT / 'app/src/main/AndroidManifest.xml').getroot().attrib[
     '{http://schemas.android.com/apk/res/android}versionName']
+WINDOWS = json.loads((ROOT / 'windows/package.json').read_text('utf-8'))['version']
+# The Windows shelf pins the Android build shipped alongside that Windows version.
+# Independently published phone patches are distributed via the release downloads.
 PREFIX = 'Codex-Pocket-'
 RELAY = ['pocket.py','admin','pocket-relay-v2.service','deploy.sh','nginx.conf','zones.conf',
          'monitor.html','monitor.mjs','Manage-Pocket.ps1','管理员说明.md','README.md','LICENSE']
@@ -18,15 +22,18 @@ def digest(path):
 
 def bundle():
     apk = DIST / (PREFIX+VERSION+'.apk')
-    setup = DIST / (PREFIX+'Setup-'+VERSION+'.exe')
-    portable = DIST / (PREFIX+'Windows-'+VERSION+'.zip')
+    setup = DIST / (PREFIX+'Setup-'+WINDOWS+'.exe')
+    portable = DIST / (PREFIX+'Windows-'+WINDOWS+'.zip')
     phone = apk.with_suffix('.zip')
     service = DIST / (PREFIX+'Relay-'+VERSION+'.zip')
-    for path in (apk,setup,portable):
+    pinned = DIST / (PREFIX+WINDOWS+'.apk')
+    for path in {apk,setup,portable,pinned}:
         if digest(path) != Path(str(path)+'.sha256').read_text('utf-8-sig').split()[0].lower():
             raise ValueError('Unexpected checksum for '+path.name)
     with ZipFile(portable) as z:
-        if digest(apk).encode() not in z.read('windows/files.mjs') or 'windows/connections.mjs' not in z.namelist():
+        if (digest(pinned).encode() not in z.read('windows/files.mjs') or
+                json.loads(z.read('windows/package.json'))['version'] != WINDOWS or
+                'windows/connections.mjs' not in z.namelist()):
             raise ValueError('Rebuild Windows after the APK')
     with ZipFile(phone,'w') as z:
         z.write(apk,apk.name)

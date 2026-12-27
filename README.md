@@ -41,7 +41,7 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 | 文件 | 用途 |
 | --- | --- |
 | `Codex-Pocket-Setup-1.2.0.exe` | Windows 当前用户安装，可更改目录及设置登录自启动 |
-| `Codex-Pocket-1.2.0.apk` | Android 9 及以上兼容系统。ZIP 副本解压后为相同的 APK |
+| `Codex-Pocket-1.2.1.apk` | Android 9 及以上兼容系统。ZIP 副本解压后为相同的 APK |
 | `Codex-Pocket-Windows-1.2.0.zip` | 便携版，完整解压后运行 `Codex Pocket.exe`。同时只运行一份托盘 |
 | `Codex-Pocket-Relay-1.2.0.zip` | 自建中转源码、部署脚本、管理页和说明。直连用户无需下载 |
 
@@ -53,7 +53,7 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 - Windows EXE 没有发布者数字签名。请核对来源和 同一版的 `SHA256SUMS.txt`。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
 
 ```powershell
-Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.0.apk -Algorithm SHA256
+Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.1.apk -Algorithm SHA256
 ```
 
 </details>
@@ -75,6 +75,7 @@ Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.0.apk -Algorithm
 | 要做的事 | 手机上的操作 |
 | --- | --- |
 | 看任务是否结束 | 列表按项目分组，显示状态和更新时间。打开对话后，点输入框上方的状态查看进度、问题或队列 |
+| 开关会话提醒 | Android 1.2.1 起，长按会话即可开启或关闭提醒。已开启的会话在时间左侧显示小铃铛 |
 | 继续追问 | 直接在原会话输入。桌面正在执行时，新消息可能排队。离开前未发送的文字按会话保存为草稿 |
 | 发截图或资料 | 点「＋」选择图片或文档。每条最多 4 张图片。发送前核对当前项目和会话 |
 | 取回电脑文件 | 点文件链接查看或下载。仅有电脑路径时，点「请 Codex 取回」，检查生成的草稿再发送。手机从本会话的共享目录取文件 |

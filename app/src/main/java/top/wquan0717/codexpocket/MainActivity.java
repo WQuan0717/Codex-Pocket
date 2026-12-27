@@ -57,6 +57,10 @@ public final class MainActivity extends Ui {
     String active="",title="",project="",cursor="",signature="",revision="",filter="";
     JSONArray threads=new JSONArray();
     final Set<String> queuedThreads=new HashSet<>();
+    final Map<String,View> reminderBells=new HashMap<>();
+    final SharedPreferences.OnSharedPreferenceChangeListener reminderListener=(prefs,key)->{
+        if(key==null||Watcher.WATCH.equals(key))syncReminderBells();
+    };
     final Map<String,String> drafts=new HashMap<>();
     final Map<String,String> tickets=new HashMap<>();
     final LinkedHashMap<String,JSONObject> records=new LinkedHashMap<>();
@@ -94,6 +98,7 @@ public final class MainActivity extends Ui {
     }
     void start(int p){
         tools.reset();
+        reminderBells.clear();
         if(pictureDialog!=null){pictureDialog.dismiss();pictureDialog=null;}
         preparing=false;opening=false;
         remember();tools.quick=null;queueStatus=null;epoch++;page=p;refreshing=false;stopCamera();
@@ -103,7 +108,13 @@ public final class MainActivity extends Ui {
         if(reader!=null){reader.dispose();reader=null;}
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    @Override protected void onStart(){
+        super.onStart();
+        tools.prefs.registerOnSharedPreferenceChangeListener(reminderListener);
+        syncReminderBells();
+    }
     @Override protected void onStop(){
+        tools.prefs.unregisterOnSharedPreferenceChangeListener(reminderListener);
         super.onStop();tools.handover.background();if(reader!=null)reader.reading();paused=true;ui.removeCallbacks(poll);stopped=SystemClock.elapsedRealtime();
         if(camera!=null)welcome();
         if(pc!=null){Relay old=pc.relay;pool.execute(old::close);}
@@ -283,7 +294,7 @@ public final class MainActivity extends Ui {
         }
         gap(content,22);add(content,button("立即锁定",true,v->lock()));gap(content,10);
         TextView remove=add(content,button("移除此电脑",false,v->forget()));remove.setTextColor(WARN);press(remove,night?GOLD:0xfff9ede6,17,v->forget());
-        gap(content,21);add(content,label("Codex Pocket    1.2.0")).setGravity(Gravity.CENTER);gap(content,10);nav();
+        gap(content,21);add(content,label("Codex Pocket    1.2.1")).setGravity(Gravity.CENTER);gap(content,10);nav();
     }
     void home(){
         start(1);active="";records.clear();
@@ -325,7 +336,7 @@ public final class MainActivity extends Ui {
                     for(int i=0;i<items.length();i++)if(target.equals(items.optJSONObject(i).optString("id"))){chat(items.optJSONObject(i));return;}
                 }
                 if(changed)drawList();checkQueues(items);later(12000);});
-        }catch(Exception e){ui.post(()->{if(id!=epoch)return;refreshing=false;online(false);threads=new JSONArray();body.removeAllViews();add(body,label(error(e,false)));later(8500);});}});
+        }catch(Exception e){ui.post(()->{if(id!=epoch)return;refreshing=false;online(false);threads=new JSONArray();reminderBells.clear();body.removeAllViews();add(body,label(error(e,false)));later(8500);});}});
     }
     // A completed desktop turn can still have queued input. Recheck only
     // previously observed queues, without blocking the first list paint.
@@ -362,8 +373,14 @@ public final class MainActivity extends Ui {
         boolean same=now.get(Calendar.YEAR)==then.get(Calendar.YEAR)&&now.get(Calendar.DAY_OF_YEAR)==then.get(Calendar.DAY_OF_YEAR);
         return new SimpleDateFormat(same?"HH:mm":"M月d日 HH:mm",Locale.CHINA).format(new Date(ms));
     }
+    void syncReminderBells(){
+        if(page!=1||reminderBells.isEmpty())return;
+        // Automatic question handling alone does not enable task notifications.
+        Set<String> alerts=Watcher.ids(this);
+        reminderBells.forEach((id,bell)->bell.setVisibility(alerts.contains(id)?View.VISIBLE:View.GONE));
+    }
     void drawList(){
-        if(page!=1)return;body.removeAllViews();int n=0;
+        if(page!=1)return;reminderBells.clear();body.removeAllViews();int n=0;
         ArrayList<JSONObject> list=new ArrayList<>();
         for(int i=0;i<threads.length();i++)if(threads.optJSONObject(i)!=null)list.add(threads.optJSONObject(i));
         list.sort(Comparator.comparing((JSONObject t)->!tools.pinned(t.optString("id"))).thenComparing(t->tools.pinned(t.optString("id"))?"":t.optString("project")));
@@ -389,9 +406,15 @@ public final class MainActivity extends Ui {
             put(info,new View(this),dp(6),dp(6),0).setBackground(box(color,3));gap(info,7);
             TextView detail=flex(info,txt(TaskStatus.label(phase)+(draft?"  ·  有草稿":""),13,color,false));
             detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);
-            gap(info,6);fit(info,label(time(t.optLong("updated")*1000)));
+            gap(info,6);
+            View bell=icon(info,"bell",SEA,16);
+            bell.setContentDescription("已开启会话提醒");
+            ((LinearLayout.LayoutParams)bell.getLayoutParams()).setMarginEnd(dp(5));
+            reminderBells.put(key,bell);
+            fit(info,label(time(t.optLong("updated")*1000)));
             gap(body,12);n++;
         }
+        syncReminderBells();
         if(n==0){
             gap(body,22);put(body,art(),-1,dp(160),0);gap(body,21);
             String desc=threads.length()>0?"没有匹配的会话":refreshing||"连接中".contentEquals(signal.getText())?"正在读取会话…":"还没有授权会话";

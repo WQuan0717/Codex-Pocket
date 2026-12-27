@@ -158,8 +158,7 @@ final class Tools {
     }
     void details(){
         LinearLayout box=pane("会话设置");
-        boolean enabled=Watcher.ids(a).contains(a.active);
-        item(box,enabled?"关闭会话提醒":"开启会话提醒","",()->notifyFor(a.active));
+        reminderItem(box,a.active);
         item(box,"置顶与管理","",()->manage(thread));
         item(box,"高级操作","任务、队列和控制权",this::advanced);
     }
@@ -191,6 +190,7 @@ final class Tools {
     boolean pinned(String id){return prefs.getBoolean("pin."+id,false);}
     void manage(JSONObject t){
         String id=t.optString("id");LinearLayout box=pane("管理会话");note(box,t.optString("title"));
+        if(a.page==1)reminderItem(box,id);
         item(box,pinned(id)?"取消置顶":"置顶会话","仅在此手机生效",()->{
             prefs.edit().putBoolean("pin."+id,!pinned(id)).apply();close();a.drawList();
         });
@@ -217,10 +217,14 @@ final class Tools {
                 JSONObject next=r.optJSONObject("thread");if(next!=null){a.threads.put(next);a.chat(next);}
             }));
     }
-    void notifyFor(String id){
-        if(Watcher.ids(a).contains(id)){enable(id,false);return;}
-        confirm("开启会话提醒？","开启后将显示常驻连接通知，每 20 秒检查一次。锁屏只提示状态。省电限制可能延迟或暂停提醒。",()->{
+    void reminderItem(LinearLayout box,String id){
+        boolean enabled=Watcher.ids(a).contains(id);
+        String hint=enabled&&Watcher.assistants(a).contains(id)?"同时关闭本会话的提问助手":
+            !enabled&&Watcher.watched(a).isEmpty()?"常驻通知 · 每 20 秒检查一次":"";
+        item(box,enabled?"关闭会话提醒":"开启会话提醒",hint,()->{
+            if(enabled){enable(id,false);return;}
             if(Build.VERSION.SDK_INT>=33&&!Watcher.allowed(a)){
+                close();
                 notifyTarget=id;a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},72);
             }else enable(id,true);
         });
@@ -232,13 +236,16 @@ final class Tools {
     void enable(String id,boolean value){
         if(value&&!Watcher.allowed(a)){a.toast("请在系统设置允许通知");return;}
         Set<String> set=Watcher.ids(a);
-        if(value)set.add(id);else set.remove(id);
+        close();
+        boolean changed=value?set.add(id):set.remove(id);
+        if(!changed)return;
+        SharedPreferences.Editor change=prefs.edit().putStringSet(Watcher.WATCH,set).remove("event."+id);
         if(!value){
             Set<String> enabled=Watcher.assistants(a);enabled.remove(id);
-            prefs.edit().putStringSet(Watcher.ASK,enabled).apply();a.revision="";a.later(120);
+            change.putStringSet(Watcher.ASK,enabled);
+            if(a.page==2&&id.equals(a.active)){a.revision="";a.later(120);}
         }
-        prefs.edit().remove("event."+id).apply();
-        prefs.edit().putStringSet(Watcher.WATCH,set).apply();close();
+        change.apply();
         try{Watcher.update(a);a.toast(value?"本会话提醒已开启":"本会话提醒已关闭");}catch(Exception e){a.toast("后台连接未启动，请在前台重试");}
     }
 

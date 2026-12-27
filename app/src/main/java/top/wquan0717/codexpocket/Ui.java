@@ -74,6 +74,13 @@ class Ui extends Activity {
                 pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);pen.setStrokeWidth(1.9f);
                 Path p=new Path();
                 switch(type){
+                case "bell":
+                    p.moveTo(12,3.5f);p.cubicTo(8.3f,3.5f,6,6.2f,6,10);
+                    p.cubicTo(6,14,4,15,4,16.5f);p.quadTo(4,17.5f,5,17.5f);
+                    p.lineTo(19,17.5f);p.quadTo(20,17.5f,20,16.5f);
+                    p.cubicTo(20,15,18,14,18,10);p.cubicTo(18,6.2f,15.7f,3.5f,12,3.5f);p.close();
+                    c.drawLine(12,2,12,3.5f,pen);
+                    p.moveTo(10,20.5f);p.quadTo(12,22.8f,14,20.5f);break;
                 case "plus":c.drawLine(5,12,19,12,pen);c.drawLine(12,5,12,19,pen);break;
                 case "more":pen.setStyle(Paint.Style.FILL);for(int x=5;x<=19;x+=7)c.drawCircle(x,12,1.8f,pen);break;
                 case "image":

@@ -205,7 +205,7 @@ final class Handover {
         // Copy only the action, fixed reason code and user-facing explanation.
         String safe=code.matches("[a-zA-Z]{1,28}(\\.[a-zA-Z]{1,28})?")?code:"unknown";
         String label=phase+" · "+safe;
-        tools.item(box,"复制原因",label,()->tools.copy("Codex Pocket 1.2.0 · "+label+"\n"+tip));
+        tools.item(box,"复制原因",label,()->tools.copy("Codex Pocket 1.2.1 · "+label+"\n"+tip));
     }
     private void explain(JSONObject response,String verb){
         String why=response.optString("reason"),detail=response.optString("detail");

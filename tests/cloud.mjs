@@ -161,6 +161,14 @@ try{
    assert.equal(view.events.filter(e=>e.kind==='paired').length,2);
    for(const secret of [first.code,second.code,a.code.route,b.code.route,'PRIVATE-TEST-PAYLOAD'])assert(!JSON.stringify(view).includes(secret));
    console.log('PASS independent relay, pairing events, active connection counts, no secrets in status');
+   for(let n=0;n<2;n++)assert.deepEqual(admin('rename',second.id,'desk-2'),{renamed:true,id:second.id,label:'desk-2'});
+   assert.equal(admin('rename','0000000000000000','not-registered').renamed,false);
+   const renamed=admin('status');
+   assert.equal(renamed.events.filter(e=>e.kind==='renamed').length,1);
+   assert.equal(renamed.devices.find(d=>d.id===second.id).label,'desk-2');
+   assert.equal(renamed.devices.find(d=>d.id===first.id).label,view.devices.find(d=>d.id===first.id).label);
+   assert(renamed.devices.every(d=>d.online&&d.paired===1));
+   console.log('PASS rename is scoped, idempotent and preserves pairing');
  }
  assert.equal(admin('revoke',first.id).revoked,1);
  if(custom)assert.deepEqual(admin('status').devices.map(x=>x.id),[second.id]);

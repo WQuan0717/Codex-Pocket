@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('list','status','invite','revoke')][string]$Action='list',
+    [ValidateSet('list','status','invite','rename','revoke')][string]$Action='list',
     [string]$Name,
     [int]$Hours=24,
     [string]$Id
@@ -11,17 +11,21 @@ $settings=Join-Path $PSScriptRoot '..\.private\relay-ssh-host.txt'
 if(!$server -and (Test-Path -LiteralPath $settings)){$server=[IO.File]::ReadAllText($settings).Trim()}
 if(!$server -or $server.StartsWith('-') -or $server -match '\s'){throw 'Set POCKET_RELAY_SSH to your SSH alias or user@host.'}
 $remote=@('/opt/pocket-relay-v2/admin',$Action)
+if($Action -in 'invite','rename'){
+    $Name=([string]$Name).Trim()
+    if($Name -cnotmatch '\A[\p{L}\p{N}][\p{L}\p{N} ._-]{0,47}\z'){throw 'Use a name of up to 48 characters starting with a letter or number'}
+    $quotedName="'"+$Name+"'"
+}
+if($Action -in 'rename','revoke' -and $Id -cnotmatch '\A[0-9a-f]{16}\z'){throw 'Use the exact ID from list'}
 switch($Action){
     'invite' {
-        if($Name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' -or $Hours -lt 1 -or $Hours -gt 168){
+        if($Hours -lt 1 -or $Hours -gt 168){
             throw 'Use a short label, for example -Name lab01 -Hours 24'
         }
-        $remote+=@($Name,'--hours',"$Hours")
+        $remote+=@($quotedName,'--hours',"$Hours")
     }
-    'revoke' {
-        if($Id -cnotmatch '^[0-9a-f]{16}$'){throw 'Use the exact ID from list'}
-        $remote+=$Id
-    }
+    'rename' {$remote+=@($Id,$quotedName)}
+    'revoke' {$remote+=$Id}
 }
 $lines=& ssh.exe -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 $server @remote
 if($LASTEXITCODE){throw 'SSH or admin command failed. Check the relay installation and SSH access.'}
@@ -35,6 +39,9 @@ foreach($line in $lines){
         Write-Output ('ID      '+$row.id)
         Write-Output ('Expires '+(Convert-PocketDate $row.expires))
         Write-Output $row.code
+    }elseif($Action -eq 'rename'){
+        if(!$row.renamed){throw 'Unknown computer ID'}
+        [pscustomobject]@{ID=$row.id;Name=$row.label}
     }elseif($Action -eq 'revoke'){
         if(!$row.revoked){throw 'Unknown or already revoked ID'}
         Write-Output "Revoked $Id"

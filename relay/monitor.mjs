@@ -7,11 +7,14 @@ import {pathToFileURL} from 'node:url';
 
 const html=readFileSync(new URL('./monitor.html',import.meta.url));
 const run=promisify(execFile);
+const validName=value=>typeof value==='string'&&/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,47}$/u.test(value);
+// SSH joins arguments into a POSIX command on the remote host.
+const quote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
 export function ssh(alias){
  if(!/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]{0,160}$/.test(alias||''))throw Error('请提供 SSH 别名或 user@host');
  return async (...args)=>{
    const {stdout}=await run('ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',alias,
-     '/opt/pocket-relay-v2/admin',...args],{windowsHide:true,timeout:16000,maxBuffer:1024*1024});
+     '/opt/pocket-relay-v2/admin',...args.map(quote)],{windowsHide:true,timeout:16000,maxBuffer:1024*1024});
    return JSON.parse(stdout);
  };
 }
@@ -46,9 +49,16 @@ export async function dashboard(execute,address){
        const {devices,invites,events,now}=await execute('status');
        return answer(200,{base,devices,invites,events,now});
      }
-     if(b?.action==='invite'&&typeof b.name==='string'&&/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,39}$/u.test(b.name)&&
+     const name=typeof b?.name==='string'?b.name.trim():'';
+     if(b?.action==='rename'&&typeof b.id==='string'&&/^[a-f0-9]{16}$/.test(b.id)&&validName(name)){
+       const result=await execute('rename',b.id,name);
+       if(!result.renamed)return answer(404);
+       if(result.id!==b.id||result.label!==name)throw Error();
+       return answer(200,{renamed:true,id:b.id,label:name});
+     }
+     if(b?.action==='invite'&&validName(name)&&
         Number.isInteger(b.hours)&&b.hours>=1&&b.hours<=168){
-       const {code,id,expires}=await execute('invite',b.name,'--hours',String(b.hours));
+       const {code,id,expires}=await execute('invite',name,'--hours',String(b.hours));
        if(!/^PK1-[\w-]{43}$/.test(code))throw Error();
        return answer(200,{id,expires,invite:base+' '+code});
      }

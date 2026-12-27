@@ -61,6 +61,18 @@ def issue(db,label,hours):
         event(db,ident,label,'invited')
     return dict(id=ident,code=code,expires=expiry)
 
+def rename(db,ident,label):
+    if not re.fullmatch(r'[0-9a-f]{16}',ident) or not re.fullmatch(r'[^\W_][\w .-]{0,47}',label):
+        raise ValueError('Expected a device ID and a short name')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT label FROM devices WHERE id=?',(ident,)).fetchone()
+        if not row:return dict(renamed=False)
+        if row['label']!=label:
+            db.execute('UPDATE devices SET label=? WHERE id=?',(label,ident))
+            event(db,ident,label,'renamed')
+        return dict(renamed=True,id=ident,label=label)
+
 def enroll(db,secret,route,code):
     if not TOKEN.fullmatch(secret) or not TOKEN.fullmatch(route) or secret==route or not re.fullmatch('PK1-'+TOKEN.pattern,code):
         return False
@@ -285,6 +297,9 @@ def main():
     inv.add_argument('--hours',type=int,default=24)
     commands.add_parser('list')
     commands.add_parser('status')
+    edit=commands.add_parser('rename')
+    edit.add_argument('id')
+    edit.add_argument('name')
     commands.add_parser('revoke').add_argument('id')
     args=ap.parse_args()
     db=registry()
@@ -292,11 +307,12 @@ def main():
         if args.action=='serve':aio.run(serve(db,args.port))
         elif args.action=='status':print(json.dumps(summary(db)))
         elif args.action=='invite':print(json.dumps(issue(db,args.name,args.hours)))
+        elif args.action=='rename':print(json.dumps(rename(db,args.id,args.name.strip())))
         elif args.action=='revoke':print(json.dumps({'revoked':revoke(db,args.id)}))
         else:
             for kind,sql in [('computer','SELECT id,label,created FROM devices'),('invite','SELECT id,label,expires FROM invites WHERE expires>unixepoch()')]:
                 for row in db.execute(sql):
-                    print(json.dumps(dict(kind=kind,**row),ensure_ascii=False))
+                    print(json.dumps(dict(kind=kind,**row)))
     finally:db.close()
 
 if __name__=='__main__':main()

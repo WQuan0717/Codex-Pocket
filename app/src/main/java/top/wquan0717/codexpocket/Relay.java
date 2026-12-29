@@ -77,8 +77,8 @@ final class Relay implements Closeable {
             String upgrade="GET "+endpoint+" HTTP/1.1\r\nHost: "+host+(port==443?"":":"+port)+"\r\nConnection: Upgrade\r\nUpgrade: pocket-tls\r\n"+headerRoute+"X-Pocket-Proof: "+proof(credential)+"\r\n\r\n";
             toNet.write(upgrade.getBytes(StandardCharsets.US_ASCII));toNet.flush();
             String head=header(fromNet);int code=status(head);
-            if(code==401||code==429)throw new Transport.Failure(code);
-            if(!pc.route.isEmpty()&&code==403)throw new Transport.Failure(410);
+            if(code==401||code==429)throw new Transport.Failure(code,true);
+            if(!pc.route.isEmpty()&&code==403)throw new Transport.Failure(410,true);
             if(code!=101||!head.toLowerCase(Locale.ROOT).contains("\r\nupgrade: pocket-tls\r\n"))throw new IOException("Upgrade failed "+code);
             engine=pc.context.createSSLEngine(pc.ip,pc.port);
             engine.setUseClientMode(true);
@@ -162,7 +162,7 @@ final class Relay implements Closeable {
             }catch(Exception e){
                 close();
                 // Only repeat reads on a stale keep-alive connection.
-                if(!reused||attempt>0||e instanceof Transport.Failure||!route.matches("/(history|list|image)"))throw e;
+                if(!reused||attempt>0||e instanceof Transport.Failure||!route.matches("/(history|list|image|sync-catalog|sync-status)"))throw e;
             }
         }
         throw new IOException();

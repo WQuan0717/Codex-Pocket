@@ -1,5 +1,5 @@
 import {start,identity} from '../windows/bridge.mjs';
-import {mkdtempSync} from 'node:fs';
+import {mkdirSync,mkdtempSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright-core');
@@ -10,6 +10,7 @@ const fake=[
 {title:'整理文章封面与目录',project:'个人花园'},
 {title:'校园自动恢复工具',project:'校园网络'}
 ].map((o,i)=>({...o,id:crypto.randomUUID(),updated:Math.floor(Date.now()/1000)-86400*i}));
+mkdirSync('build',{recursive:true});
 const app=await start({cloud:true,configurable:true,keys:identity(mkdtempSync('build/manager-')),codex:{list:()=>fake,close(){}},initial:[fake[0].id]});
 let browser;
 try{
@@ -23,6 +24,8 @@ try{
  page.setDefaultTimeout(6000);
  await page.waitForSelector('#network:not([hidden])');
  assert.equal(await page.isVisible('#qr'),false);
+ assert.equal(await page.isVisible('#phoneSync'),false);
+ assert.equal(await page.isDisabled('#phoneSync'),true);
  assert.equal(await page.inputValue('#domain'),'');
  await page.click('#proceed');await page.waitForSelector('#problem:not(:empty)');
  await page.evaluate(()=>{
@@ -46,7 +49,9 @@ try{
  await page.locator('#refresh').click();
  await page.waitForFunction(()=>document.getElementById('msg').textContent.includes('已保留'));
  assert.equal(await page.locator('input:checked').count(),1);
+ const allow=page.waitForRequest('**/allow');
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('msg').textContent.includes('已保存'));
+ assert.ok((await allow).postDataJSON().revision);
  await page.locator('#search').fill('');
  await page.locator('#refresh').click();await page.waitForFunction(()=>document.getElementById('msg').textContent==='');
  assert.equal(await page.locator('input:checked').count(),2);

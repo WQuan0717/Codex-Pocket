@@ -22,6 +22,8 @@ try{
    const u=new URL(m.url);assert.equal(u.hostname,'127.0.0.1');
    const admin=async(route,p={})=>fetch(u.origin+'/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+u.hash.slice(1)},body:JSON.stringify(p)});
    const status=await (await admin('status')).json();
+   assert.equal(status.phoneSync,false);assert.equal(status.pairing,'');
+   assert.equal((await admin('phone-sync',{enabled:true,pairing:''})).status,409);
    assert.equal(status.network.phase,'new');assert.equal(status.network.selected,null);assert.equal(status.relay,undefined);
    assert.equal(status.host,'127.0.0.1');assert.notEqual(status.port,47861);
    assert.equal((await admin('invite')).status,409);

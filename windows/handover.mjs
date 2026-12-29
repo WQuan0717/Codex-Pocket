@@ -203,5 +203,5 @@ export function handovers({reader,make,state,persist,open=openNative}){
    tickets.clear();for(const {client:c} of writers.values()){c.ops.restrict([]);c.close()}
    writers.clear();reader.close();
  }
- return {mode,describe,exclusive,create,ensure,transfer,clientFor,restrict,close};
+ return {mode,describe,exclusive,create,ensure,transfer,clientFor,restrict,close,busy:id=>busy.has(id)};
 }

@@ -34,6 +34,31 @@ public final class Watcher extends Service {
         if(watched(c).isEmpty()||!allowed(c)||!Store.saved(c))c.stopService(i);
         else c.startForegroundService(i);
     }
+    // Only a complete grant set can prune alerts. A row missing from /list
+    // could simply be a conversation the desktop failed to read this time.
+    static void retain(Context c,Set<String> granted){
+        SharedPreferences p=prefs(c);
+        Set<String> removed=new HashSet<>(ids(c));
+        removed.addAll(p.getStringSet(ASK,Collections.emptySet()));
+        removed.addAll(p.getStringSet(SMART,Collections.emptySet()));
+        for(String key:p.getAll().keySet())if(key.startsWith("event."))removed.add(key.substring(6));
+        removed.removeAll(granted);
+        remove(c,removed);
+    }
+    static void remove(Context c,Set<String> removed){
+        if(removed.isEmpty())return;
+        SharedPreferences p=prefs(c);
+        SharedPreferences.Editor edit=p.edit();
+        for(String key:new String[]{WATCH,ASK,SMART}){
+            Set<String> keep=new LinkedHashSet<>(p.getStringSet(key,Collections.emptySet()));
+            if(keep.removeAll(removed))edit.putStringSet(key,keep);
+        }
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        for(String id:removed){edit.remove("event."+id);nm.cancel("events",id.hashCode());}
+        edit.apply();
+        if(watched(c).isEmpty())c.stopService(new Intent(c,Watcher.class));
+    }
+    private final Handler main=new Handler(Looper.getMainLooper());
     private final ScheduledExecutorService jobs=Executors.newSingleThreadScheduledExecutor();
     private final Map<String,String> prior=new HashMap<>();
     private volatile boolean closed;
@@ -68,12 +93,30 @@ public final class Watcher extends Service {
         try{
             Set<String> selected=watched(this);
             if(closed||selected.isEmpty()||!allowed(this)||!Store.saved(this)){stopSelf();return;}
-            prior.keySet().retainAll(selected);
             if(pc==null)pc=Store.load(this);
             Set<String> assistants=assistants(this);
             JSONArray rows=pc.post("/watch",new JSONObject().put("ids",new JSONArray(selected)).put("assistIds",new JSONArray(assistants)).put("phoneQuestions",new JSONArray(smart(this)))).getJSONArray("rows");
             if(failures>=5)nm.cancel("events",0);
             failures=0;
+            // Serialize with foreground edits. A delayed /watch must never
+            // re-post an alert or restore an id removed by a sync save.
+            main.post(()->report(selected,rows));
+        }catch(Exception e){
+            if(++failures==5)alert("","持续无法连接电脑，请检查网络与托盘");
+            if(e instanceof Transport.Failure&&(((Transport.Failure)e).status==401||((Transport.Failure)e).status==410)){
+                boolean relay=((Transport.Failure)e).fromRelay;
+                main.post(()->{
+                    if(closed)return;
+                    if(!relay)retain(this,Collections.emptySet());
+                    alert("",relay?"中转认证失败，请检查手机时间与登记状态":"电脑登记或配对已失效");stopSelf();
+                });
+            }
+        }
+    }
+    private void report(Set<String> selected,JSONArray rows){
+        if(closed)return;
+        prior.keySet().retainAll(watched(this));
+        try{
             Set<String> returned=new HashSet<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);String id=r.getString("id");
@@ -95,22 +138,11 @@ public final class Watcher extends Service {
                 else if(prev!=null&&s.equals("interrupted"))alert(id,"任务已停止");
             }
             selected.removeAll(returned);
-            if(!selected.isEmpty()){
-                SharedPreferences.Editor remove=prefs(this).edit();for(String id:selected)remove.remove("event."+id);remove.apply();
-                Set<String> left=ids(this);left.removeAll(selected);
-                assistants=assistants(this);assistants.removeAll(selected);
-                prefs(this).edit().putStringSet(WATCH,left).putStringSet(ASK,assistants).apply();
-                Set<String> auto=smart(this);auto.removeAll(selected);
-                prefs(this).edit().putStringSet(SMART,auto).apply();
-                if(watched(this).isEmpty())stopSelf();
-            }
-        }catch(Exception e){
-            if(++failures==5)alert("","持续无法连接电脑，请检查网络与托盘");
-            if(e instanceof Transport.Failure&&(((Transport.Failure)e).status==401||((Transport.Failure)e).status==410)){alert("","电脑登记或配对已失效");stopSelf();}
-        }
+            remove(this,selected);
+        }catch(JSONException ignored){/* Leave the current settings intact for a malformed report. */}
     }
     @Override public void onDestroy(){
-        closed=true;jobs.shutdownNow();Transport t=pc;if(t!=null)new Thread(t.relay::close).start();
+        closed=true;main.removeCallbacksAndMessages(null);jobs.shutdownNow();Transport t=pc;if(t!=null)new Thread(t.relay::close).start();
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
     @Override public IBinder onBind(Intent i){return null;}

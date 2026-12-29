@@ -14,7 +14,9 @@ import org.json.JSONObject;
 final class Transport {
     static final class Failure extends IOException {
         final int status;
-        Failure(int status){super("HTTP "+status);this.status=status;}
+        final boolean fromRelay;
+        Failure(int status){this(status,false);}
+        Failure(int status,boolean fromRelay){super("HTTP "+status);this.status=status;this.fromRelay=fromRelay;}
     }
     final String ip,token,pin,route,tag,mode,server;
     final boolean fixedDirect;

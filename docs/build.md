@@ -47,6 +47,9 @@ $env:POCKET_ANDROID_TOOLS = 'D:\Toolchains\Pocket'
 
 | 命令 | 范围 |
 | --- | --- |
+| `node tests/phone-sync.mjs` | 使用临时配对检查目录字段、切换授权、并发保存、重启和撤销。需要 Node.js 24 和可解析的 jsqr |
+| `node tests/manager-sync.mjs` | 使用 Edge、playwright-core 和 jsqr 检查电脑管理页的勾选、冲突、换机和窄窗口布局 |
+| `.\tests\cloud.ps1 -Custom` | 本地模拟两台电脑和两部手机，用安卓端的网络及选择逻辑验证目录授权、保存和中转重连 |
 | `node tests/shelf.mjs` | 使用 `dist` 里的**已发布**标准版 APK 测试哈希匹配、会话隔离与目录跳转保护。独立签名构建的哈希不同 |
 | `node tests/ownership/assistant.mjs` | 使用本地 Codex CLI、临时配置与回环模拟模型测试提问助手 |
 | `.\tests\cloud.ps1 -Python <python.exe>` | 在本机启动测试中转，使用独立的模拟设备和证书。需要 Java、Python、`json.jar` 及可解析的 `jsqr` 模块 |

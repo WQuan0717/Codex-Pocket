@@ -12,8 +12,8 @@ using System.Windows.Forms;
 
 [assembly:System.Reflection.AssemblyTitle("Codex Pocket")]
 [assembly:System.Reflection.AssemblyProduct("Codex Pocket")]
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace Pocket {
     static class Program {
@@ -140,7 +140,7 @@ namespace Pocket {
         void RefreshStartup(){try{state.AutoStart=shortcut.Enabled;}catch{state.AutoStart=false;}}
         void Sync(){
             tray.Icon=icons[state.Mode];
-            tray.Text="Codex Pocket 1.2 · "+state.Summary;
+            tray.Text="Codex Pocket 1.3 · "+state.Summary;
             menu.Sync();
         }
         void Inform(string heading,string body){tray.ShowBalloonTip(3500,heading,body,ToolTipIcon.Info);}

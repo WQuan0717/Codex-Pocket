@@ -63,11 +63,12 @@ async function local(){
 }
 async function pc(name){
  const dir=join(tmp,name),id=randomUUID(),keys=identity(dir);
- const c={id,sent:0};
+ const c={id,sent:0,extra:randomUUID()};
  c.restart=async()=>{
    c.app?.close();
    c.app=await start({keys,store:join(dir,'devices.json'),initial:[id],cloud:custom||upgraded?true:endpoint,configurable:custom||upgraded,codex:{
      close(){},read:async t=>({id:t}),history:async()=>({sample:'TEST'.repeat(105000)}),
+     list:async()=>[id,c.extra].map((id,i)=>({id,title:'PRIVATE-TEST-PAYLOAD '+i,project:'Pocket',updated:100-i})),
      enqueue:async(i,k,text)=>{assert.equal(i,id);assert.equal(text,'PRIVATE-TEST-PAYLOAD ☁');c.sent++;return 'queued'}
    }});
  };
@@ -100,7 +101,7 @@ function phone(c,peer){
  p.stdin.on('error',()=>{});phones.push(p);
  c.expect=async s=>assert.equal((await lines.next()).value,s);
  c.send=s=>p.stdin.write(s+'\n');
- c.send(JSON.stringify({qr:c.code,port,tag:c.tag,thread:c.id,peer:peer.id,otherRoute:peer.code.route}));
+ c.send(JSON.stringify({qr:c.code,port,tag:c.tag,thread:c.id,peer:peer.id,otherRoute:peer.code.route,extra:custom?c.extra:null}));
 }
 const deadline=setTimeout(()=>{console.error('Test timed out');for(const p of phones)p.kill();hub?.kill();process.exit(2)},130000);
 try{
@@ -143,6 +144,15 @@ try{
  await Promise.all(computers.map(c=>c.expect('PAIRED')));
  for(const c of computers){assert.equal(c.sent,1);assert(c.app.status().paired)}
  console.log('PASS two concurrent Android clients, isolated history, wrong route, wrong pin, duplicate send');
+ if(custom){
+   const {pairing}=await a.post('status');
+   await a.post('phone-sync',{enabled:true,pairing});
+   a.send('SYNC');b.send('DENIED');
+   await Promise.all(computers.map(c=>c.expect('SYNCED')));
+   assert.equal((await a.post('status')).count,2);
+   assert.equal((await b.post('status')).count,1);
+   console.log('PASS Android sync catalog and selection through isolated relay, separate grant per computer');
+ }
  if(migrate)upgraded=true;
  await a.restart();await a.settle('online');
  if(migrate){

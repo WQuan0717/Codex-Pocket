@@ -56,10 +56,34 @@ public final class CloudPhone {
                 try{bad.post("/list",new JSONObject());throw new AssertionError("wrong certificate");}
                 catch(Relay.Unreachable e){check(e.getCause() instanceof javax.net.ssl.SSLException);}
             }
+            String extra=setup.optString("extra","");
+            if(!extra.isEmpty()){
+                try{r.post("/sync-catalog",new JSONObject());throw new AssertionError("grant required");}
+                catch(Transport.Failure e){check(e.status==403);}
+            }
             System.out.println("PAIRED");
+            int expectedCount=1;
+            if(!extra.isEmpty()){
+                String action=in.readLine();
+                if("SYNC".equals(action)){
+                    SyncSelection selection=new SyncSelection(r.post("/sync-catalog",new JSONObject()));
+                    check(selection.count()==1&&selection.rows.size()==2);
+                    SyncSelection.Row row=selection.rows.get(1);
+                    check(extra.equals(row.id)&&row.matches("pocket")&&selection.toggle(row));
+                    check(r.post("/sync-status",new JSONObject().put("revision",selection.revision)).getBoolean("current"));
+                    check(r.post("/sync-save",selection.payload()).getInt("count")==2);
+                    check(r.post("/history",new JSONObject().put("thread",extra)).getString("sample").length()==420000);
+                    expectedCount=2;
+                }else{
+                    check("DENIED".equals(action));
+                    try{r.post("/sync-catalog",new JSONObject());throw new AssertionError("wrong grant");}
+                    catch(Transport.Failure e){check(e.status==403);}
+                }
+                System.out.println("SYNCED");
+            }
             check("CHECK".equals(in.readLine()));
             r.close();
-            check(r.post("/list",new JSONObject()).getJSONArray("rows").length()==1);
+            check(r.post("/list",new JSONObject()).getJSONArray("rows").length()==expectedCount);
             System.out.println("RESTORED");
             String end=in.readLine();
             if("REVOKED".equals(end)){

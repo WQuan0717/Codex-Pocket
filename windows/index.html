@@ -14,7 +14,15 @@
 #connection{overflow-wrap:anywhere;color:#236b5d;background:#edf6f2;padding:9px 14px;border-radius:12px;margin:12px 0;font-size:14px}
 #change{padding:9px 0;background:none;color:#21675d;font-size:14px}
 #network #problem{color:#9c482e}section{min-width:0}
-</style><main><header><h1><span class="mark">&gt;_</span>Codex Pocket <small>1.2.0</small></h1><span id="net">正在检查连接</span></header>
+#sync{margin-top:20px;padding-top:16px;border-top:1px solid #e6ede9}
+#phoneSync{background:none;color:inherit;text-align:left;padding:4px 0;width:100%;font-size:15px;outline-color:#498877}
+#phoneSync span{flex:none;width:40px;padding:3px;background:#c5d4ce;border-radius:14px}
+#phoneSync span:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white}
+#phoneSync[aria-checked=true] span{background:#20675f}
+#phoneSync[aria-checked=true] span:before{margin-left:auto}
+#sync small{display:block;margin-top:6px;line-height:1.7}
+#syncError,#conflict{color:#9c4927}#conflict{margin:0 0 8px;font-size:14px}
+</style><main><header><h1><span class="mark">&gt;_</span>Codex Pocket <small>1.3.0</small></h1><span id="net">正在检查连接</span></header>
 <article><section><h2 id="title">配对你的手机</h2><p id="tip">打开手机端，选择「扫码配对」。</p>
 <div id="connection" hidden></div>
 <form id="network" hidden autocomplete="off">
@@ -35,18 +43,25 @@
 <small role="alert" id="problem"></small></form>
 <form id="join"  hidden autocomplete="off"><input id="code" type="password" aria-label="一次性邀请码" placeholder="粘贴 PK1- 开头的邀请码" maxlength="65" required autocomplete="off"><button id="activate">登记这台电脑</button><small id="err" role="alert"></small></form>
 <div id="phone" hidden><img id="qr" alt="限时配对二维码" hidden><div class="row"><small id="ttl"></small><button id="new" hidden>换一个码</button><button id="revoke" hidden>撤销配对</button></div></div>
+<div id="sync" hidden>
+<button type="button" id="phoneSync" class="row" role="switch" aria-checked="false" aria-describedby="syncHint" disabled>允许此手机管理会话同步<span aria-hidden="true"></span></button>
+<small id="syncHint">开启后，手机可查看会话名称，添加或移除可访问的会话。关闭后保留当前列表，撤销配对后此权限自动失效。</small>
+<small id="syncError" role="alert" hidden></small></div>
 <button id="change" hidden>更换连接方式</button><div class="note" id="hint">仅授权自己需要的会话。手机可以直接使用流量或 Wi-Fi。</div><small id="device"></small></section>
 <section><div class="row"><h2>允许手机访问的会话</h2><button id="refresh">刷新列表</button></div>
-<p>勾选会话并点「保存选择」。手机只会显示你授权的会话，之后可以随时调整。</p><input id="search" placeholder="搜索会话或项目" autocomplete="off">
+<p>勾选会话并点「保存选择」。手机只能打开已授权的会话。</p><input id="search" placeholder="搜索会话或项目" autocomplete="off">
+<p id="conflict" role="alert" hidden>会话列表或配对已变更。已保留你的勾选，请点「刷新列表」后重新选择。</p>
 <div id="list"></div><div class="row"><small id="count"></small><button id="save" disabled>保存选择</button></div></section></article>
 <p id="msg" role="status"></p><footer>手机控制时按接管所选权限执行。完全访问允许命令、联网及项目外读写，无需逐条审批。交还后从电脑继续。关闭网页后仍在托盘运行。右键托盘图标可暂停手机访问或退出。</footer></main>
 <script>
 const $=id=>document.getElementById(id), key=location.hash.slice(1)||sessionStorage.getItem('admin');
 sessionStorage.setItem('admin',key);history.replaceState(null,'','/');
-let rows=[],ids=new Set(),expiry=0,paired=null,phase='',checking=false,dirty=false,loaded=false;
+let rows=[],ids=new Set(),expiry=0,paired=null,phase='',checking=false,dirty=false;
+let pairing='',switching=false,revoking=false,statusVersion=0;
+let revision='',saving=false,loading=false,listVersion=0,edits=0;
 async function api(name,data={}){
  const r=await fetch('/'+name,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)});
- if(!r.ok)throw Error();return r.json()
+ if(!r.ok)throw Object.assign(Error(),{status:r.status});return r.json()
 }
 function bad(){ $('msg').textContent='操作未完成。请从托盘重新打开管理页，并检查 Codex 是否正常运行。'}
 function tick(){let left=Math.ceil((expiry-Date.now())/1000);$('ttl').textContent=paired?'已授权一部手机':left>0?left+' 秒后失效':'二维码已过期';if(left<=0)$('qr').hidden=true}
@@ -128,9 +143,39 @@ $('change').onclick=async()=>{
  if(!confirm('停止当前连接并使配对码失效？可重新选择连接方式。'))return;
  try{await api('configure',{kind:'reset'});phase='';await status()}catch{bad()}
 };
+function showPhoneSync(st){
+ const current=st.paired&&st.pairing;
+ $('sync').hidden=!current;
+ // Never retarget an old page's switch to a replacement phone in the background.
+ if(current&&!pairing)pairing=current;
+ const changed=current&&current!==pairing;
+ $('phoneSync').disabled=!current||!!changed||switching||revoking;
+ $('phoneSync').setAttribute('aria-checked',String(!!current&&st.phoneSync===true));
+ $('syncError').hidden=!changed;
+ if(changed)$('syncError').textContent='已更换配对手机。请刷新页面，确认当前手机后再操作。';
+}
+$('phoneSync').onclick=async()=>{
+ const button=$('phoneSync');
+ if(button.disabled||!pairing||!paired)return;
+ const enabled=button.getAttribute('aria-checked')!=='true';
+ statusVersion++;switching=true;button.disabled=true;count();
+ try{
+   const result=await api('phone-sync',{enabled,pairing});
+   button.setAttribute('aria-checked',String(result.phoneSync));
+   button.disabled=false;
+ }catch(e){
+   if(e.status===409){
+     $('syncError').textContent='配对已变更，请刷新页面确认当前手机。';$('syncError').hidden=false;
+   }else bad()
+ }finally{switching=false;count();await status()}
+};
 async function status(){
- if(checking)return;checking=true;
+ if(checking||switching||revoking||saving)return;
+ checking=true;
+ const version=statusVersion,before=revision;
  try{const st=await api('status'),next=st.network?.phase||st.relay?.phase||'online',online=next==='online';
+ if(version!==statusVersion)return;
+ showPhoneSync(st);
  $('net').textContent=({online:'中转在线',new:'等待登记',connecting:'正在重连',revoked:'登记已撤销'})[next];
  network=st.network;
  if(network){
@@ -166,10 +211,19 @@ async function status(){
    }
    if(!paired&&online)await invite(true);else $('qr').removeAttribute('src');tick();
  }
- if(online&&paired)$('tip').textContent=st.count?'已授权 '+st.count+' 条会话。':'配对成功。请勾选至少一条会话并保存，然后在手机刷新。';
- }catch{phase='';$('net').textContent='已断开';$('qr').hidden=true;bad()}finally{checking=false}
+ if(online&&paired)$('tip').textContent=st.count?'已授权 '+st.count+' 条会话。':st.phoneSync?'请在手机或本页选择要同步的会话。':'配对成功。请勾选至少一条会话并保存，然后在手机刷新。';
+ if(version===statusVersion&&revision&&before===revision&&revision!==st.revision&&!loading&&$('conflict').hidden){
+   if(dirty)conflict();else await list();
+ }
+ }catch{if(version===statusVersion){phase='';$('net').textContent='已断开';$('qr').hidden=true;$('phoneSync').disabled=true;bad()}}finally{checking=false}
 }
-function count(){$('count').textContent='已选 '+ids.size+' / 24';$('save').disabled=!loaded||ids.size>24}
+function count(){
+ $('count').textContent='已选 '+ids.size+' / 24';
+ $('save').disabled=!revision||loading||saving||revoking||!$('conflict').hidden||ids.size>24;
+ $('refresh').disabled=loading||saving||revoking;
+ $('revoke').disabled=revoking||switching||saving;
+}
+function conflict(){$('conflict').hidden=false;$('msg').textContent='';count()}
 async function takeBack(r,button){
  button.disabled=true;
  try{
@@ -190,10 +244,12 @@ function render(){
  const sorted=[...rows].sort((a,b)=>Number(ids.has(b.id))-Number(ids.has(a.id)));
  for(const r of sorted){if(!(r.title+' '+r.project).toLowerCase().includes(term))continue;
  const l=document.createElement('label'),check=document.createElement('input'),box=document.createElement('div'),title=document.createElement('strong'),project=document.createElement('small');
- check.type='checkbox';check.checked=ids.has(r.id);check.onchange=()=>{check.checked?ids.add(r.id):ids.delete(r.id);dirty=true;count();$('msg').textContent='有尚未保存的更改。'};
+ check.type='checkbox';check.checked=ids.has(r.id);check.onchange=()=>{check.checked?ids.add(r.id):ids.delete(r.id);edits++;dirty=true;count();$('msg').textContent='有尚未保存的更改。'};
  const mode=({phone:r.profile==='dangerFullAccess'?'手机控制 · 完全访问':'手机控制',restore:'手机待恢复',releasing:'释放中',desktop:'桌面同步'})[r.role]||'';
- box.className='info';title.textContent=r.title;title.title=r.title;project.textContent=(ids.has(r.id)?mode+' · ':'')+r.project+'  ·  '+new Date(r.updated*1000).toLocaleDateString();box.append(title,project);l.append(check,box);
- if(ids.has(r.id)){
+ box.className='info';title.textContent=r.title;title.title=r.title;
+ project.textContent=r.unlisted?'不在最近的会话列表中':(ids.has(r.id)?mode+' · ':'')+r.project+'  ·  '+new Date(r.updated*1000).toLocaleDateString();
+ box.append(title,project);l.append(check,box);
+ if(ids.has(r.id)&&!r.unlisted){
    const moves=document.createElement('div');moves.className='moves';l.append(moves);
    if(r.role==='phone'||r.role==='restore'){
       const release=document.createElement('button');release.className='restore';release.type='button';release.textContent='交还电脑';
@@ -214,20 +270,51 @@ function render(){
  count()
 }
 async function list(force=false){
- $('refresh').disabled=true;
- if(force){dirty=false;loaded=false;ids.clear();rows=[];render()}
+ if(!force&&(loading||saving||revoking))return;
+ if(force){dirty=false;revision='';ids.clear();rows=[];$('conflict').hidden=true;render()}
+ const discard=dirty&&!$('conflict').hidden;
+ if(discard&&!confirm('刷新将放弃本页未保存的勾选，并载入最新会话列表。继续吗？'))return;
+ const request=++listVersion,atStart=edits;
+ loading=true;count();
  try{
-   const d=await api('catalog');rows=d.rows;loaded=true;
-   if(!dirty)ids=new Set(d.ids);
-   else{const valid=new Set(rows.map(r=>r.id));ids=new Set([...ids].filter(id=>valid.has(id)))}
+   const d=await api('catalog');
+   if(request!==listVersion)return;
+   if(!d.revision)throw Error();
+   // A draft and the revision it was based on must stay together, even if
+   // the first edit was made while a background refresh was in flight.
+   const valid=new Set(d.rows.map(r=>r.id));
+   for(const id of d.ids)if(!valid.has(id)){
+     valid.add(id);
+     d.rows.push({id,title:'未列出的会话 · '+id.slice(-8),unlisted:true});
+   }
+   if(dirty&&(!discard||edits!==atStart)){
+     if(revision!==d.revision||!$('conflict').hidden)return conflict();
+     ids=new Set([...ids].filter(id=>valid.has(id)));
+   }else{ids=new Set(d.ids);dirty=false}
+   rows=d.rows;revision=d.revision;$('conflict').hidden=true;
    render();$('msg').textContent=dirty?'列表已刷新，尚未保存的选择已保留。':rows.length?'':'请在 Codex 桌面版登录并创建会话，再刷新列表。'
- }catch{bad()}finally{$('refresh').disabled=false}
+ }catch{if(request===listVersion)bad()}finally{if(request===listVersion){loading=false;count()}}
 }
 $('search').oninput=render;$('refresh').onclick=()=>list();$('new').onclick=()=>invite(false);
-$('revoke').onclick=async()=>{if(confirm('撤销会断开手机并清空已勾选的会话。需要重新扫码并选择授权范围，继续吗？')){try{await api('revoke');await list(true);await status()}catch{bad()}}};
-$('save').onclick=async()=>{const selected=[...ids];$('save').disabled=true;try{
- await api('allow',{ids:selected});dirty=ids.size!==selected.length||selected.some(id=>!ids.has(id));
- $('msg').textContent=dirty?'有尚未保存的更改。':'已保存。回到手机会话列表即可刷新。';render();await status()
-}catch{bad()}finally{count()}};
+$('revoke').onclick=async()=>{
+ if(!confirm('撤销会断开手机、取消同步管理权限并清空已勾选的会话。需要重新扫码并选择授权范围，继续吗？'))return;
+ statusVersion++;revoking=true;$('phoneSync').disabled=true;count();
+ try{
+   await api('revoke');pairing='';showPhoneSync({paired:false});await list(true);
+ }catch{bad()}finally{revoking=false;count();await status()}
+};
+$('save').onclick=async()=>{
+ if($('save').disabled)return;
+ const selected=[...ids];
+ statusVersion++;saving=true;count();
+ try{
+   const result=await api('allow',{ids:selected,revision});
+   revision=result.revision;
+   rows=rows.filter(r=>!r.unlisted||selected.includes(r.id));
+   dirty=ids.size!==selected.length||selected.some(id=>!ids.has(id));
+   $('msg').textContent=dirty?'有尚未保存的更改。':'已保存。回到手机会话列表即可刷新。';render();
+ }catch(e){if(e.status===409)conflict();else bad()}
+ finally{saving=false;count();await status()}
+};
 status();list();setInterval(tick,1000);setInterval(status,3000);
 </script></html>

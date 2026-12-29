@@ -42,7 +42,7 @@ namespace Pocket {
             MinimumSize=new Size(D(264),0);BackColor=Color.White;
             Padding=new Padding(D(6));ShowImageMargin=false;ShowCheckMargin=false;
             Renderer=new Painter(scale,status);
-            Entry("Codex Pocket 1.2","head",76,show);
+            Entry("Codex Pocket 1.3","head",76,show);
             OpenWeb=Entry("打开管理页","open",42,show);
             Pause=Entry("暂停手机访问","pause",42,pause);
             Restart=Entry("重新连接","refresh",42,restart);

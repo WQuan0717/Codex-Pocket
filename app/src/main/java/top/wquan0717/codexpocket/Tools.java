@@ -202,9 +202,19 @@ final class Tools {
         item(box,"新建 Pocket 会话","沿用项目 "+t.optString("project"),()->create(t,false));
         item(box,"从已有内容分支","复制当前上下文，后续独立运行",()->create(t,true));
     }
+    void addMenu(){
+        LinearLayout box=pane("会话");
+        item(box,"新建会话","沿用已同步会话的项目",this::chooseProject);
+        item(box,"管理同步会话","验证身份后选择要同步的电脑会话",a.sync::verify);
+    }
     void chooseProject(){
         LinearLayout box=pane("新建 Pocket 会话");
-        note(box,"选一条已授权会话作为项目来源。新会话可在手机上审批、插话和停止。");
+        if(a.threads.length()==0){
+            note(box,"先同步一条会话，再沿用它的项目新建会话。");
+            item(box,"管理同步会话","也可在电脑管理页勾选会话并保存",a.sync::verify);
+            return;
+        }
+        note(box,"选一条已同步的会话作为项目来源。新会话可在手机上审批、插话和停止。");
         for(int i=0;i<a.threads.length();i++){
             JSONObject t=a.threads.optJSONObject(i);
             item(box,t.optString("project"),t.optString("title"),()->create(t,false));

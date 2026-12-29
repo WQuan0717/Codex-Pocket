@@ -18,13 +18,14 @@ import org.json.*;
 
 public final class MainActivity extends Ui {
     Tools tools;
+    final SyncManager sync=new SyncManager(this);
     int historyGeneration;
     TextView threadName;
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig){
         super.onConfigurationChanged(newConfig);
         if(night==((newConfig.uiMode&48)==32))return;
         palette();root.setBackgroundColor(BG);
-        if(page==2&&tools.thread!=null)chat(tools.thread);else if(page==1)home();else if(page==3)device();else if(page==0&&!pairing)welcome();
+        if(page==SyncManager.PAGE)sync.draw();else if(page==2&&tools.thread!=null)chat(tools.thread);else if(page==1)home();else if(page==3)device();else if(page==0&&!pairing)welcome();
     }
     @Override protected void onNewIntent(Intent i){
         super.onNewIntent(i);
@@ -97,6 +98,7 @@ public final class MainActivity extends Ui {
         });
     }
     void start(int p){
+        sync.reset();
         tools.reset();
         reminderBells.clear();
         if(pictureDialog!=null){pictureDialog.dismiss();pictureDialog=null;}
@@ -116,6 +118,7 @@ public final class MainActivity extends Ui {
     @Override protected void onStop(){
         tools.prefs.unregisterOnSharedPreferenceChangeListener(reminderListener);
         super.onStop();tools.handover.background();if(reader!=null)reader.reading();paused=true;ui.removeCallbacks(poll);stopped=SystemClock.elapsedRealtime();
+        if(page==SyncManager.PAGE)home();
         if(camera!=null)welcome();
         if(pc!=null){Relay old=pc.relay;pool.execute(old::close);}
         if(page==2)remember();
@@ -124,12 +127,14 @@ public final class MainActivity extends Ui {
         super.onResume();paused=false;
         if(page==0&&pc!=null){lock();return;}
         if(stopped>0&&pc!=null&&SystemClock.elapsedRealtime()-stopped>=90000){lock();return;}
+        sync.resume();
         tools.handover.resume();
         if(page==1||page==2){ui.removeCallbacks(poll);ui.post(poll);}
         if(pc!=null&&page!=5&&stopped>0)tools.resumeNotifications();
     }
-    @Override protected void onDestroy(){tools.reset();if(pictureDialog!=null)pictureDialog.dismiss();if(reader!=null){root.removeView(reader);reader.dispose();reader=null;}stopCamera();epoch++;pool.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){sync.reset();tools.reset();if(pictureDialog!=null)pictureDialog.dismiss();if(reader!=null){root.removeView(reader);reader.dispose();reader=null;}stopCamera();epoch++;pool.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override public void onBackPressed(){
+        if(page==SyncManager.PAGE){sync.back();return;}
         if(reader!=null&&reader.collapse())return;
         if(page==4)welcome();else if(page==2||page==3)home();else moveTaskToBack(true);
     }
@@ -168,7 +173,7 @@ public final class MainActivity extends Ui {
         add(l,txt("把会话带在身边",28,INK,true));gap(l,12);
         TextView desc=add(l,txt("查看电脑上正在进行的工作，接着原来的对话发消息。",16,MUTE,false));desc.setLineSpacing(dp(4),1);
         gap(l,21);LinearLayout help=card(l);add(help,txt("首次连接",16,SEA,true));gap(help,11);
-        add(help,txt("1   在电脑管理页选择连接方式\n2   自建中转需邀请，直连只需选择网卡\n3   手机扫码，在电脑勾选并保存会话",14,INK,false)).setLineSpacing(dp(7),1);
+        add(help,txt("1   在电脑管理页选择连接方式\n2   自建中转需邀请，直连只需选择网卡\n3   手机扫码配对，选择要同步的会话",14,INK,false)).setLineSpacing(dp(7),1);
         gap(l,19);add(l,button("扫码配对",true,v->camera()));gap(l,10);
         add(l,button("从图片中识别",false,v->{
             if(pairing)return;
@@ -202,6 +207,7 @@ public final class MainActivity extends Ui {
     }
     @Override protected void onActivityResult(int id,int code,Intent data){
         super.onActivityResult(id,code,data);
+        if(id==SyncManager.CREDENTIAL){sync.verified(code==RESULT_OK);return;}
         if(id==76){tools.handover.verified(code);return;}
         if(id==74){tools.verified(code);return;}
         if(id==80||id==81){if(code==RESULT_OK)tools.files.result(id,data);if(id==81)tools.files.export=null;return;}
@@ -280,7 +286,7 @@ public final class MainActivity extends Ui {
         add(info,label(pc.fixedDirect?"仅直连，不使用中转":pc.route.isEmpty()?"旧版电脑   ·   "+pc.ip:"设备核对码   ·   "+pc.tag));gap(info,10);
         add(info,label("电脑证书指纹   "+pc.pin.substring(0,12)+"…"));
         gap(content,17);LinearLayout privacy=card(content);add(privacy,txt("会话与隐私",17,INK,true));gap(privacy,10);
-        add(privacy,txt("在电脑上选择共享会话。消息沿用原会话的权限与额度。",15,MUTE,false)).setLineSpacing(dp(4),1);
+        add(privacy,txt("在电脑上选择同步会话。电脑允许后，也可在会话页点「＋」管理同步。消息沿用原会话的权限与额度。",15,MUTE,false)).setLineSpacing(dp(4),1);
         gap(privacy,14);add(privacy,label("离开应用 90 秒后自动锁定。文字草稿在手机加密保存。"));
         gap(content,15);add(content,button("额度与重置时间",false,v->tools.quota()));
         gap(content,10);
@@ -294,14 +300,14 @@ public final class MainActivity extends Ui {
         }
         gap(content,22);add(content,button("立即锁定",true,v->lock()));gap(content,10);
         TextView remove=add(content,button("移除此电脑",false,v->forget()));remove.setTextColor(WARN);press(remove,night?GOLD:0xfff9ede6,17,v->forget());
-        gap(content,21);add(content,label("Codex Pocket    1.2.1")).setGravity(Gravity.CENTER);gap(content,10);nav();
+        gap(content,21);add(content,label("Codex Pocket    1.3.0")).setGravity(Gravity.CENTER);gap(content,10);nav();
     }
     void home(){
         start(1);active="";records.clear();
         LinearLayout head=add(root,col());pad(head,20,16);
         LinearLayout top=add(head,row());flex(top,txt("会话",28,INK,true));
         signal=fit(top,chip("连接中",MUTE,LINE));gap(top,9);
-        action(top,"plus","新建会话",SEA,LIGHT,v->tools.chooseProject());gap(top,7);
+        action(top,"plus","新建会话或管理同步会话",SEA,LIGHT,v->tools.addMenu());gap(top,7);
         action(top,"refresh","重新连接",SEA,PAPER,v->loadList());gap(head,17);
         if(tools.files.hasShare()){
             LinearLayout hint=add(head,row());flex(hint,label("选择接收会话 · 添加到草稿后再发送"));
@@ -324,19 +330,32 @@ public final class MainActivity extends Ui {
     void later(int ms){
         ui.removeCallbacks(poll);if(!paused)ui.postDelayed(poll,ms);
     }
+    void granted(Set<String> ids){
+        queuedThreads.retainAll(ids);
+        Watcher.retain(this,ids);
+    }
+    void checkPairing(Exception e){
+        // A relay handshake can fail when the phone clock is inaccurate.
+        if(!(e instanceof Transport.Failure)||((Transport.Failure)e).fromRelay)return;
+        int code=((Transport.Failure)e).status;
+        if(code==401||code==410)granted(Collections.emptySet());
+    }
     void loadList(){
         if(refreshing||pc==null||page!=1||paused)return;
         int id=epoch;Transport local=pc;refreshing=true;
         pool.execute(()->{try{
-            JSONArray items=local.post("/list",tools.overview()).getJSONArray("rows");
+            JSONObject response=local.post("/list",tools.overview());
+            JSONArray items=response.getJSONArray("rows"),ids=response.optJSONArray("ids");
+            Set<String> allowedIds=ids==null?null:SyncSelection.ids(ids);
             ui.post(()->{if(id!=epoch)return;refreshing=false;boolean changed=!threads.toString().equals(items.toString())||!("中转".contentEquals(signal.getText())||"直连".contentEquals(signal.getText()));
+                if(allowedIds!=null)granted(allowedIds);
                 threads=items;online(true);
                 if(tools.toOpen!=null&&!tools.toOpen.isEmpty()){
                     String target=tools.toOpen;tools.toOpen="";
                     for(int i=0;i<items.length();i++)if(target.equals(items.optJSONObject(i).optString("id"))){chat(items.optJSONObject(i));return;}
                 }
                 if(changed)drawList();checkQueues(items);later(12000);});
-        }catch(Exception e){ui.post(()->{if(id!=epoch)return;refreshing=false;online(false);threads=new JSONArray();reminderBells.clear();body.removeAllViews();add(body,label(error(e,false)));later(8500);});}});
+        }catch(Exception e){ui.post(()->{if(id!=epoch)return;checkPairing(e);refreshing=false;online(false);threads=new JSONArray();reminderBells.clear();body.removeAllViews();add(body,label(error(e,false)));later(8500);});}});
     }
     // A completed desktop turn can still have queued input. Recheck only
     // previously observed queues, without blocking the first list paint.
@@ -417,10 +436,10 @@ public final class MainActivity extends Ui {
         syncReminderBells();
         if(n==0){
             gap(body,22);put(body,art(),-1,dp(160),0);gap(body,21);
-            String desc=threads.length()>0?"没有匹配的会话":refreshing||"连接中".contentEquals(signal.getText())?"正在读取会话…":"还没有授权会话";
+            String desc=threads.length()>0?"没有匹配的会话":refreshing||"连接中".contentEquals(signal.getText())?"正在读取会话…":"还没有同步的会话";
             add(body,txt(desc,19,INK,true)).setGravity(Gravity.CENTER);gap(body,9);
             if(threads.length()==0&&!refreshing&&!"连接中".contentEquals(signal.getText()))
-                add(body,label("手机已配对。在电脑管理页勾选会话并点「保存选择」，然后点右上角刷新。")).setGravity(Gravity.CENTER);
+                add(body,label("点右上角「＋」选择「管理同步会话」，也可在电脑管理页勾选会话并保存。")).setGravity(Gravity.CENTER);
         }
     }
     void chat(JSONObject t){
@@ -479,6 +498,8 @@ public final class MainActivity extends Ui {
             if(id!=epoch)return;
             refreshing=false;revision="";online(false);queueStatus.setText(error(e,false));
             if(e instanceof Transport.Failure&&(((Transport.Failure)e).status==403||((Transport.Failure)e).status==401||((Transport.Failure)e).status==410)){
+                if(((Transport.Failure)e).status==403){queuedThreads.remove(thread);Watcher.remove(this,Collections.singleton(thread));}
+                else checkPairing(e);
                 records.clear();signature="";threads=new JSONArray();strip.setVisibility(View.GONE);
                 if(pictureDialog!=null)pictureDialog.dismiss();
                 reader.render(records.values(),false,false,error(e,false));

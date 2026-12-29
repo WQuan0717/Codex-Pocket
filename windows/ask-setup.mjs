@@ -43,7 +43,7 @@ function list(home,command,source){
         finish(found.length===1?found[0]:null);
       }
     });
-    send({id:1,method:'initialize',params:{clientInfo:{name:'pocket_ask_setup',title:'Pocket questions',version:'1.2.0'},capabilities:{experimentalApi:true}}});
+    send({id:1,method:'initialize',params:{clientInfo:{name:'pocket_ask_setup',title:'Pocket questions',version:'1.3.0'},capabilities:{experimentalApi:true}}});
   });
 }
 export async function setup(mode,home=resolve(process.env.CODEX_HOME||join(homedir(),'.codex'))){

@@ -1,4 +1,5 @@
 import {desktopWake} from './wake.mjs';
+import {syncSelection} from './sync.mjs';
 import {uplink} from './uplink.mjs';
 import {addresses,endpoint,legacyRelay,perServer,directListener} from './connections.mjs';
 import {handovers} from './handover.mjs';
@@ -38,13 +39,29 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    state.connection={kind:'relay',address:legacyRelay,legacy:true};
  }
 
+ let savedIds=JSON.stringify(state.ids);
  const persist=()=>{
-   if(!store)return;
-   writeFileSync(store+'.new',JSON.stringify(state),{mode:0o600});
-   renameSync(store+'.new',store);
+   if(store){
+     writeFileSync(store+'.new',JSON.stringify(state),{mode:0o600});
+     renameSync(store+'.new',store);
+   }
+   // Also covers newly created and forked threads added by handover.mjs.
+   const snapshot=JSON.stringify(state.ids);
+   if(snapshot!==savedIds){savedIds=snapshot;sync.changed()}
  };
  const seats=handovers({reader:codex,make:makeWorker,state,persist,open:openDesktop});
  const wake=desktopWake({reader:codex,seats,state,open:openDesktop});
+ const sync=syncSelection({state,codex,seats,persist,select});
+ function select(ids){
+   const before=state.ids,managed=state.managed;
+   state.ids=[...new Set(ids)];
+   state.managed=managed.filter(id=>state.ids.includes(id));
+   try{persist()}catch(e){state.ids=before;state.managed=managed;throw e}
+   if(before.some(id=>!state.ids.includes(id))){
+     for(const id of before)if(!state.ids.includes(id))wake.clear(id);
+     seats.restrict(state.ids);ask?.restrict();
+   }
+ }
  const canAsk=id=>!!state.client&&state.ids.includes(id)&&seats.mode(id)==='desktop';
  const adminKey=rand(),shell=readFileSync(join(here,'index.html'));
  let challenge,expires=0,apiPort,localPort,apiCalls=0,cycle=0;
@@ -59,7 +76,7 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    link?.close();link=null;direct?.close();direct=null;
  }
  function clearPhone(){
-   state.client='';challenge=null;expires=0;wake.reset();seats.restrict([]);ask?.restrict();
+   state.client='';sync.paired();challenge=null;expires=0;wake.reset();seats.restrict([]);ask?.restrict();
    if(link||configurable){state.ids=[];state.receipts=[]}
    persist();stopLinks();direct?.drop();link?.drop();link?.refresh();
  }
@@ -124,6 +141,7 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    }catch{} // A sleeping computer may get the selected interface back later.
  }
  async function handle(req,res,admin){
+  const syncEpoch=sync.generation();
   const reply=(code,object)=>{
    if(res.writableEnded)return;
    const packet=Buffer.from(JSON.stringify(object));
@@ -156,13 +174,14 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    if(!b||typeof b!=='object'||Array.isArray(b))fail();
    const ok=o=>reply(200,o);
    if(admin){
-    if(req.url==='/status')return ok({paired:!!state.client,count:state.ids.length,host,port:apiPort,expires:challenge?expires:0,relay:link?.status(),assistant:!!ask,
+    if(req.url==='/status')return ok({paired:!!state.client,...sync.status(),count:state.ids.length,host,port:apiPort,expires:challenge?expires:0,relay:link?.status(),assistant:!!ask,
       network:configurable?{phase:phase(),selected:state.connection?{kind:state.connection.kind,address:state.connection.address,ip:state.connection.ip}:null,last:state.lastRelay?.address,interfaces:addresses()}:undefined});
+    if(req.url==='/phone-sync')return ok(sync.grant(b));
     if(req.url==='/configure'&&configurable)return ok(await configure(b));
     if(req.url==='/enroll'&&link&&!configurable)return ok(await link.enroll(b.invite));
     if(req.url==='/catalog'){
      const rows=await codex.list();known=new Set(rows.map(x=>x.id));
-     return ok({rows:rows.map(t=>({...t,...seats.describe(t.id)})),ids:state.ids});
+     return ok({rows:rows.map(t=>({...t,...seats.describe(t.id)})),ids:state.ids,revision:sync.status().revision});
     }
     if(req.url==='/handover'){
      const guard=()=>{if(!uuid.test(b.thread)||!state.ids.includes(b.thread)||!good(credentials(req),adminKey))fail(403)};
@@ -172,8 +191,9 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
      if(!state.ids.includes(b.thread))fail(403);saveFile(root,b.thread,b.file,true);return ok({done:true});
     }
     if(req.url==='/allow'){
-     if(!Array.isArray(b.ids)||b.ids.length>24||b.ids.some(x=>!known.has(x)))fail();
-     state.ids=[...new Set(b.ids)];wake.reset();seats.restrict(state.ids);ask?.restrict();persist();return ok({count:state.ids.length});
+     if(b.revision!==undefined&&b.revision!==sync.status().revision)fail(409);
+     if(!Array.isArray(b.ids)||b.ids.length>24||b.ids.some(x=>!known.has(x)&&!state.ids.includes(x)))fail();
+     select(b.ids);return ok({count:state.ids.length,revision:sync.status().revision});
     }
     if(req.url==='/invite'){
      if(state.client||configuring||phase()!=='online')fail(409);
@@ -190,9 +210,12 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
    }
    if(req.url==='/pair'){
     if(state.client||!challenge||today()>expires||typeof b.code!=='string'||!good(b.code,challenge)||typeof b.secret!=='string'||!/^[\w-]{43}$/.test(b.secret))fail(401);
-    challenge=null;state.client=digest(b.secret);persist();link?.refresh();return ok({paired:true});
+    challenge=null;state.client=digest(b.secret);sync.paired();persist();link?.refresh();return ok({paired:true});
    }
    checkPhone(req);
+   if(['/sync-catalog','/sync-save','/sync-status'].includes(req.url)){
+     return ok(await sync.phone(req.url,b,()=>checkPhone(req),syncEpoch));
+   }
    const guard=()=>{checkPhone(req);if(!state.ids.includes(b.thread))fail(403)};
    const scoped=data=>{guard();return ok(data)};
    if(req.url==='/quota'){const result=await codex.ops.quota();checkPhone(req);return ok(result)}
@@ -232,7 +255,7 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
       }catch{return null}
     }));
     checkPhone(req);
-    return ok({rows:rows.filter(r=>r&&state.ids.includes(r.id)).sort((a,b)=>b.updated-a.updated)});
+    return ok({ids:state.ids,rows:rows.filter(r=>r&&state.ids.includes(r.id)).sort((a,b)=>b.updated-a.updated)});
    }
    if(typeof b.thread!=='string'||!uuid.test(b.thread)||!state.ids.includes(b.thread))fail(403);
    const here=()=>seats.clientFor(b.thread);
@@ -376,7 +399,7 @@ export async function start({host='127.0.0.1',port=0,store,initial=[],peer='',co
  else if(cloud)try{
    link=uplink({keys,localPort:apiPort,check,paired:()=>!!state.client,endpoint:cloud===true?undefined:cloud,registered:state.registered,remember(){
      if(state.registered){
-       state.client='';state.ids=[];state.receipts=[];challenge=null;wake.reset();seats.restrict([]);ask?.restrict();
+       state.client='';sync.paired();state.ids=[];state.receipts=[];challenge=null;wake.reset();seats.restrict([]);ask?.restrict();
      }
      state.registered=true;persist();
    }});

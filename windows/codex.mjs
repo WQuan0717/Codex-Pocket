@@ -52,7 +52,7 @@ export function client(){
         waiting.set(id,finish);send({id,method,params});
       });
     }
-    return call('initialize',{clientInfo:{name:'codex_pocket',title:'Codex Pocket',version:'1.2.0'},capabilities:{experimentalApi:true}}).then(()=>{
+    return call('initialize',{clientInfo:{name:'codex_pocket',title:'Codex Pocket',version:'1.3.0'},capabilities:{experimentalApi:true}}).then(()=>{
       send({method:'initialized'});return call;
     },e=>{cp.kill();throw e});
   }
@@ -63,19 +63,22 @@ export function client(){
     return call(method,params);
   }
   const project=t=>limit(t.cwd?.split(/[\\/]/).filter(Boolean).pop(),56)||'未分组';
-  function summary(t){
-    return {id:t.id,title:limit(t.name,110)||limit(t.preview,70).split('\n')[0]||'未命名会话',project:project(t),model:t.model||'',effort:t.reasoningEffort||'',updated:t.updatedAt};
+  function summary(t,metadataOnly=false){
+    const name=limit(t.name,110);
+    // The catalog includes unshared threads. Never use a user's message as a title.
+    if(metadataOnly)return {id:t.id,title:name||'未命名会话',project:project(t),updated:t.updatedAt};
+    return {id:t.id,title:name||limit(t.preview,70).split('\n')[0]||'未命名会话',project:project(t),model:t.model||'',effort:t.reasoningEffort||'',updated:t.updatedAt};
   }
   async function read(id){
     const {thread:t}=await req('thread/read',{threadId:id,includeTurns:false});
     if(t.id!==id||t.parentThreadId||t.attachedToThreadId)throw Error('Not a main thread');
     return summary(t);
   }
-  async function list(){
+  async function list({metadataOnly=false}={}){
     const rows=[];let cursor;
     for(let i=0;i<5;i++){
       const result=await req('thread/list',{limit:60,cursor,archived:false,currentAccountOnly:true});
-      for(const t of result.data)if(uuid.test(t.id)&&!t.parentThreadId&&!t.attachedToThreadId&&typeof t.source==='string')rows.push(summary(t));
+      for(const t of result.data)if(uuid.test(t.id)&&!t.parentThreadId&&!t.attachedToThreadId&&typeof t.source==='string')rows.push(summary(t,metadataOnly));
       cursor=result.nextCursor;
       if(!cursor)break;
     }

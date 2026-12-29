@@ -36,16 +36,18 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 
 ## 下载与安装
 
-[从花园下载](https://wquan0717.top/projects/codex-pocket/#download) · [GitHub Release](https://github.com/WQuan0717/Codex-Pocket/releases/tag/v1.2.1) · [自行构建](docs/build.md)
+[从花园下载](https://wquan0717.top/projects/codex-pocket/#download) · [GitHub Release](https://github.com/WQuan0717/Codex-Pocket/releases/tag/v1.3.1) · [自行构建](docs/build.md)
 
-下表为 1.2.1 已发布文件。当前分支为 Windows 1.3.1 和 Android 1.3.0，已修复同一会话重复显示的问题，支持[手机管理同步会话](使用说明.md#出门后补选会话)，已装 Android 1.3.0 的用户只需更新 Windows 端，现有中转无需更新。
+首次安装请下载 **Windows 1.3.1 安装程序**和 **Android 1.3.0 标准版**。已经装好 Android 1.3.0 的用户只需更新电脑端。已有配对可继续使用，中转服务无需升级。
 
 | 文件 | 用途 |
 | --- | --- |
-| `Codex-Pocket-Setup-1.2.0.exe` | Windows 当前用户安装，可更改目录及设置登录自启动 |
-| `Codex-Pocket-1.2.1.apk` | Android 9 及以上兼容系统。ZIP 副本解压后为相同的 APK |
-| `Codex-Pocket-Windows-1.2.0.zip` | 便携版，完整解压后运行 `Codex Pocket.exe`。同时只运行一份托盘 |
-| `Codex-Pocket-Relay-1.2.1.zip` | 自建中转源码、部署脚本、管理页和说明。直连用户无需下载 |
+| `Codex-Pocket-Setup-1.3.1.exe` | Windows 当前用户安装，可更改安装目录及设置登录自启动 |
+| `Codex-Pocket-1.3.0.apk` | Android 9 及以上兼容系统的标准版 |
+| `Codex-Pocket-Windows-1.3.1.zip` | Windows 便携版，完整解压后运行 `Codex Pocket.exe`。同时只运行一份托盘 |
+| `Codex-Pocket-1.3.0.zip` | APK 的压缩副本，解压后安装 |
+| `Codex-Pocket-Relay-1.3.0.zip` | 自建中转源码、部署脚本、管理页和说明。与 1.2.1 中转包内容相同 |
+| `SHA256SUMS.txt` | 以上五个文件的 SHA-256 校验清单 |
 
 <details>
 <summary>旧版本迁移与文件校验</summary>
@@ -55,7 +57,7 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 - Windows EXE 没有发布者数字签名。请核对来源和同一版的 `SHA256SUMS.txt`。在下载目录中运行下面的 PowerShell 命令，对照同名文件的哈希值。
 
 ```powershell
-Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.1.apk -Algorithm SHA256
+Get-FileHash .\Codex-Pocket-Setup-1.3.1.exe, .\Codex-Pocket-1.3.0.apk -Algorithm SHA256
 ```
 
 </details>
@@ -68,7 +70,9 @@ Get-FileHash .\Codex-Pocket-Setup-1.2.0.exe, .\Codex-Pocket-1.2.1.apk -Algorithm
 4. **手机扫码。** 设置手机锁屏保护，打开标准版，按提示解锁并扫描电脑显示的二维码。二维码两分钟有效。过期后点「换一个码」。在手机「设备」页核对中转域名和 8 位设备码，或核对直连地址。
 5. **选会话并验证。** 电脑上勾选希望手机访问的会话，点「保存选择」。手机刷新会话列表，打开原会话，发一句「请只回复收到」。两端都出现同一条消息和回复后，即可关闭管理网页，保留托盘。
 
-![Windows 本机管理页，左侧选择连接方式，右侧搜索项目并勾选会话。截图使用示例数据](docs/manager-1.2.png)
+**出门后补选会话。** 在电脑上为当前手机开启「允许此手机管理会话同步」。之后在手机「＋ → 管理同步会话」验证身份，再按项目或会话名搜索、勾选并保存。[查看使用说明](使用说明.md#出门后补选会话)
+
+![Windows 管理页的手机同步开关和会话选择，使用示例数据](docs/manager-1.3.png)
 
 > 仅自建中转需要邀请。邀请码用于登记电脑，二维码用于配对手机，勾选会话决定手机能看到什么。配对成功后列表为空时，优先检查最后一步。
 
@@ -107,7 +111,7 @@ flowchart LR
 
 - 每人使用自己的电脑和 Codex 账号。管理员只需发放邀请码，无需接收使用者的账号密码。电脑主动连接中转，无需给这台电脑开放公网入站端口。
 - 手机根据配对信息核对电脑证书，消息与文件通过内层 TLS 传输。中转可见设备标识、网络地址、连接时间和流量大小。请勿分享邀请、配对码、管理页链接或本地身份文件。
-- 一台电脑最多授权 24 条会话。会话授权限制手机可访问的对话，实际执行权限沿用 Codex 的设置。完全访问可能读写项目外的文件。交接控制权也不会隐藏另一端的历史。
+- 一台电脑最多授权 24 条会话。手机管理默认关闭。开启后，该手机可查看未勾选会话的项目、标题及更新时间，并自行更改授权。关闭开关会保留已选会话，撤销配对会清空授权。实际执行权限沿用 Codex 的设置。完全访问可能读写项目外的文件。交接控制权也不会隐藏另一端的历史。
 - 临时停用可点托盘的「暂停手机访问」。手机丢失或更换时，在管理页撤销旧配对，再给新手机扫码并重新选会话。管理员撤销电脑登记会停止这台电脑的中转访问。
 
 ### 给自己和朋友搭建中转

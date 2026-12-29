@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 VERSION = parse(ROOT / 'app/src/main/AndroidManifest.xml').getroot().attrib[
     '{http://schemas.android.com/apk/res/android}versionName']
-WINDOWS = json.loads((ROOT / 'windows/package.json').read_text('utf-8'))['version']
+DESKTOP = json.loads((ROOT / 'windows/package.json').read_text('utf-8'))
+WINDOWS = DESKTOP['version']
 # The Windows shelf pins the Android build shipped alongside that Windows version.
 # Independently published phone patches are distributed via the release downloads.
 PREFIX = 'Codex-Pocket-'
@@ -26,7 +27,7 @@ def bundle():
     portable = DIST / (PREFIX+'Windows-'+WINDOWS+'.zip')
     phone = apk.with_suffix('.zip')
     service = DIST / (PREFIX+'Relay-'+VERSION+'.zip')
-    pinned = DIST / (PREFIX+WINDOWS+'.apk')
+    pinned = DIST / (PREFIX+DESKTOP['pocketApkVersion']+'.apk')
     for path in {apk,setup,portable,pinned}:
         if digest(path) != Path(str(path)+'.sha256').read_text('utf-8-sig').split()[0].lower():
             raise ValueError('Unexpected checksum for '+path.name)

@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {readFileSync,writeFileSync,mkdtempSync,symlinkSync,mkdirSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const sandbox=mkdtempSync(join(process.cwd(),'build','shelf-test-')),id=randomUUID(),other=randomUUID();
-const version=JSON.parse(readFileSync('windows/package.json','utf8')).version;
+const version=JSON.parse(readFileSync('windows/package.json','utf8')).pocketApkVersion;
 const first=shelf(sandbox,id,{}),filename='Codex-Pocket-'+version+'.apk',data=readFileSync(join('dist',filename));
 const pinned=createHash('sha256').update(data).digest('hex');
 writeFileSync(join(first.dir,filename),'wrong');

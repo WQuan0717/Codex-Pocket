@@ -47,6 +47,7 @@ $env:POCKET_ANDROID_TOOLS = 'D:\Toolchains\Pocket'
 
 | 命令 | 范围 |
 | --- | --- |
+| `node tests/catalog-dedup.mjs` | 同一会话跨页重复、同名不同会话、时间排序、目录隐私和重复游标 |
 | `node tests/phone-sync.mjs` | 使用临时配对检查目录字段、切换授权、并发保存、重启和撤销。需要 Node.js 24 和可解析的 jsqr |
 | `node tests/manager-sync.mjs` | 使用 Edge、playwright-core 和 jsqr 检查电脑管理页的勾选、冲突、换机和窄窗口布局 |
 | `.\tests\cloud.ps1 -Custom` | 本地模拟两台电脑和两部手机，用安卓端的网络及选择逻辑验证目录授权、保存和中转重连 |
@@ -62,7 +63,7 @@ $env:POCKET_ANDROID_TOOLS = 'D:\Toolchains\Pocket'
 - `node tests/connections.mjs` 模拟两类网卡，仅以回环地址连接，检查配对、重启和撤销。
 - `node tests/monitor.mjs` 使用示例数据测试本机管理页、来源和访问令牌校验、邀请和移除操作。
 - `.\tests\cloud.ps1 -Custom -Python <python.exe>` 用本地 TLS 代理模拟独立域名和非默认端口，同时测试两台电脑。省略 `-Custom` 可验证升级旧登记。
-- `python scripts/bundle.py` 打包中转源码与 APK 副本，并为最终五个文件生成 SHA-256 清单。Windows 版本取自 `windows/package.json`。仅更新手机时，保留与 Windows 同版本的已发布 APK 及其校验文件，供脚本核对会话文件白名单。新版 APK 从花园或 Release 下载。
+- `python scripts/bundle.py` 打包中转源码与 APK 副本，并为最终五个文件生成 SHA-256 清单。`windows/package.json` 中的 `version` 指定 Windows 版本，`pocketApkVersion` 指定文件白名单对应的 APK 版本。两端可以分别发补丁。保留白名单对应的 APK 及其校验文件供脚本核对。新版 APK 从花园或 Release 下载。
 
 ## 发行顺序
 

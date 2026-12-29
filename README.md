@@ -38,7 +38,7 @@ Pocket 是独立开发的第三方客户端。**任务在你的 Windows 电脑�
 
 [从花园下载](https://wquan0717.top/projects/codex-pocket/#download) · [GitHub Release](https://github.com/WQuan0717/Codex-Pocket/releases/tag/v1.2.1) · [自行构建](docs/build.md)
 
-下表为 1.2.1 已发布文件。当前分支的 1.3.0 增加[手机管理同步会话](使用说明.md#出门后补选会话)，需同时升级 Windows 和安卓端，现有中转无需更新。
+下表为 1.2.1 已发布文件。当前分支为 Windows 1.3.1 和 Android 1.3.0，已修复同一会话重复显示的问题，支持[手机管理同步会话](使用说明.md#出门后补选会话)，已装 Android 1.3.0 的用户只需更新 Windows 端，现有中转无需更新。
 
 | 文件 | 用途 |
 | --- | --- |
